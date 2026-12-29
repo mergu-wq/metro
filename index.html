@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090f16">
+<meta name="description" content="MIAMI: AFTER HOURS — gerçek Miami Beach coğrafyası ve 3B şehir verisiyle açık dünya keşif prototipi.">
+<title>MIAMI: AFTER HOURS</title>
+<link rel="preconnect" href="https://cesium.com">
+<link rel="preconnect" href="https://services.arcgisonline.com">
+<link href="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#080d13;--panel:rgba(10,17,25,.92);--line:rgba(255,255,255,.11);--muted:#90a1b1;--cyan:#65d8dc;--gold:#e7bc78;--red:#ef766c}
+*{box-sizing:border-box}html,body,#app{width:100%;height:100%;margin:0;overflow:hidden;background:var(--bg);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#eef4f7}
+#scene{position:absolute;inset:0}.cesium-viewer-bottom{left:12px!important;bottom:7px!important}.cesium-widget-credits{opacity:.8!important;font-size:10px!important}.cesium-viewer-toolbar,.cesium-viewer-animationContainer,.cesium-viewer-timelineContainer{display:none!important}
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.35) 100%);z-index:2}
+.topbar{position:absolute;z-index:5;top:18px;left:20px;right:20px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+.brand{display:flex;align-items:center;gap:12px;text-shadow:0 2px 18px #000}.mark{width:38px;height:38px;border:1px solid rgba(101,216,220,.55);border-radius:12px;display:grid;place-items:center;color:var(--cyan);font-size:19px;background:rgba(5,15,20,.76);backdrop-filter:blur(12px)}.brand strong{letter-spacing:.17em;font-size:13px}.brand small{display:block;color:#a4b2bd;font-size:10px;letter-spacing:.23em;margin-top:3px}
+.topstatus{display:flex;gap:8px;align-items:center}.pill{background:rgba(7,14,21,.78);border:1px solid var(--line);border-radius:999px;padding:8px 12px;color:#c5d0d9;font-size:10px;letter-spacing:.12em;backdrop-filter:blur(12px)}.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#67d7a0;margin-right:7px;box-shadow:0 0 12px #67d7a0}
+.panel{position:absolute;z-index:5;top:82px;bottom:22px;width:310px;background:linear-gradient(180deg,rgba(8,15,22,.93),rgba(8,15,22,.83));border:1px solid var(--line);backdrop-filter:blur(18px);box-shadow:0 22px 65px rgba(0,0,0,.28);padding:18px;overflow:auto;scrollbar-width:thin;scrollbar-color:#44515d transparent}.left{left:20px}.right{right:20px;width:270px}
+.eyebrow{font-size:9px;letter-spacing:.22em;color:var(--cyan);text-transform:uppercase}.section-title{font-size:20px;letter-spacing:.02em;margin:7px 0 5px}.sub{color:var(--muted);font-size:11px;line-height:1.55}.rule{height:1px;background:var(--line);margin:16px 0}
+.mission{padding:12px;border:1px solid var(--line);background:rgba(255,255,255,.025);border-radius:11px;margin-top:10px;cursor:pointer;transition:.18s}.mission:hover,.mission.active{border-color:rgba(101,216,220,.5);background:rgba(101,216,220,.07)}.mission-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.mission b{font-size:12px;font-weight:650}.tag{font-size:8px;letter-spacing:.1em;padding:4px 6px;border-radius:5px;background:rgba(231,188,120,.13);color:var(--gold);white-space:nowrap}.mission p{color:#9caebb;font-size:10px;line-height:1.5;margin:7px 0 0}
+.btn{width:100%;padding:11px 12px;border-radius:8px;border:1px solid rgba(101,216,220,.42);background:linear-gradient(135deg,rgba(46,122,128,.33),rgba(13,36,44,.58));color:#e8fbfc;font-size:10px;font-weight:700;letter-spacing:.12em;cursor:pointer;text-align:center}.btn:hover{background:rgba(61,147,153,.36)}.btn.secondary{border-color:var(--line);background:rgba(255,255,255,.035);color:#c4d0d8}.btn.secondary:hover{border-color:rgba(255,255,255,.25)}.button-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.stat{padding:10px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.025)}.stat small{display:block;font-size:8px;color:#8fa0ad;letter-spacing:.15em}.stat strong{display:block;font-size:15px;margin-top:5px;font-variant-numeric:tabular-nums}
+.coord{font-size:10px;color:#c8d5dd;font-variant-numeric:tabular-nums;line-height:1.7;word-break:break-word}.key{border:1px solid rgba(255,255,255,.22);border-bottom-width:2px;border-radius:4px;padding:2px 5px;color:#d9e6ec;font-size:9px}
+#startscreen{position:absolute;z-index:10;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,rgba(5,10,15,.86),rgba(5,10,15,.46)),radial-gradient(ellipse at 78% 44%,rgba(27,101,109,.18),transparent 42%);transition:opacity .55s,visibility .55s}#startscreen.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.startcard{width:min(560px,calc(100% - 36px));padding:36px;border:1px solid rgba(255,255,255,.14);background:rgba(7,14,21,.76);backdrop-filter:blur(18px);box-shadow:0 30px 100px rgba(0,0,0,.48);border-radius:16px}.startcard h1{font-size:clamp(34px,7vw,58px);line-height:.96;letter-spacing:-.055em;margin:13px 0}.startcard h1 span{display:block;color:var(--cyan);font-weight:350}.startcard p{max-width:430px;color:#a6b5c0;font-size:12px;line-height:1.7}.start-meta{display:flex;gap:18px;flex-wrap:wrap;margin:21px 0;color:#9eacb7;font-size:9px;letter-spacing:.1em}
+#loading{position:absolute;z-index:12;inset:0;display:grid;place-items:center;background:#080d13;transition:opacity .35s,visibility .35s}#loading.done{opacity:0;visibility:hidden}.loader{width:min(390px,85vw);text-align:center}.loader-title{font-size:12px;letter-spacing:.24em}.loader-line{height:2px;background:#26343d;margin:18px 0;overflow:hidden}.loader-line i{display:block;width:35%;height:100%;background:var(--cyan);box-shadow:0 0 15px var(--cyan);animation:load 1.5s infinite ease-in-out}@keyframes load{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
+#toast{position:absolute;z-index:20;left:50%;bottom:28px;transform:translate(-50%,18px);opacity:0;transition:.25s;background:rgba(8,15,22,.93);border:1px solid var(--line);border-radius:8px;padding:10px 15px;color:#eaf5f7;font-size:11px;pointer-events:none;max-width:90vw;text-align:center}#toast.show{opacity:1;transform:translate(-50%,0)}
+#crosshair{display:none;position:absolute;z-index:4;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none}#crosshair:before,#crosshair:after{content:"";position:absolute;background:rgba(235,248,249,.8)}#crosshair:before{width:18px;height:1px;top:8px}#crosshair:after{height:18px;width:1px;left:8px}
+#walkhint{display:none;position:absolute;z-index:5;left:50%;top:calc(50% + 25px);transform:translateX(-50%);font-size:9px;color:#dce8eb;background:rgba(0,0,0,.45);padding:5px 8px;border-radius:4px;white-space:nowrap}
+#rain{position:absolute;z-index:3;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;background:repeating-linear-gradient(104deg,transparent 0 18px,rgba(210,230,240,.12) 19px,transparent 20px 39px);mix-blend-mode:screen}
+#maplegend{position:absolute;z-index:4;left:50%;bottom:21px;transform:translateX(-50%);background:rgba(6,13,19,.72);backdrop-filter:blur(10px);border:1px solid var(--line);padding:7px 11px;border-radius:999px;font-size:8px;letter-spacing:.12em;color:#afbec7;white-space:nowrap}
+@media(max-width:850px){.panel{width:260px;top:75px;bottom:14px;padding:13px}.left{left:10px}.right{right:10px;width:220px}.topbar{top:10px;left:12px;right:12px}.topstatus .pill:nth-child(2){display:none}}
+@media(max-width:620px){.panel{top:auto;bottom:12px;max-height:36vh;width:calc(50% - 16px);padding:10px}.left{left:8px}.right{right:8px}.section-title{font-size:15px}.sub{font-size:9px}.mission{padding:8px}.mission p{font-size:9px}.brand strong{font-size:10px}.brand small{font-size:8px}.topstatus .pill{font-size:8px;padding:7px 8px}.startcard{padding:25px}.start-meta{gap:10px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene"></div><div id="vignette"></div><div id="rain"></div>
+  <header class="topbar">
+    <div class="brand"><div class="mark">M</div><div><strong>MIAMI: AFTER HOURS</strong><small>AN OPEN-WORLD INVESTIGATION</small></div></div>
+    <div class="topstatus"><div class="pill"><span class="dot"></span>WORLD STREAMING</div><div class="pill" id="clock">MIAMI · 22:48</div><div class="pill" id="modepill">EXPLORATION</div></div>
+  </header>
+  <aside class="panel left">
+    <div class="eyebrow">Case file 001 / Miami Beach</div><div class="section-title">Gece vardiyası</div>
+    <div class="sub">Ocean Drive çevresinde kayıp bir tanığın son izlerini takip et. Her ipucu bir sonraki konuma açılır.</div>
+    <div class="rule"></div>
+    <div class="eyebrow">Active investigation</div>
+    <div id="missionlist">
+      <div class="mission active" data-id="0"><div class="mission-head"><b>01 · Son görüldüğü yer</b><span class="tag">ANA GÖREV</span></div><p>Lummus Park yakınındaki son konumu incele. Sahildeki işareti bul.</p></div>
+      <div class="mission" data-id="1"><div class="mission-head"><b>02 · Soluk fotoğraf</b><span class="tag">KİLİTLİ</span></div><p>İlk kanıttan sonra Collins Avenue üzerindeki noktayı araştır.</p></div>
+      <div class="mission" data-id="2"><div class="mission-head"><b>03 · Gece bağlantısı</b><span class="tag">KİLİTLİ</span></div><p>Tanığın son temasını bulmak için sahil hattını takip et.</p></div>
+    </div>
+    <div class="rule"></div>
+    <button class="btn" id="walkBtn">YÜRÜME MODUNU BAŞLAT</button>
+    <div class="button-row"><button class="btn secondary" id="focusBtn">GÖREVİ GÖSTER</button><button class="btn secondary" id="overviewBtn">KUŞBAKIŞI</button></div>
+    <div class="rule"></div>
+    <div class="eyebrow">Field controls</div>
+    <div class="sub"><span class="key">W</span> <span class="key">A</span> <span class="key">S</span> <span class="key">D</span> hareket · <span class="key">Shift</span> koş · fare bakış · <span class="key">E</span> incele · <span class="key">Esc</span> fareyi bırak</div>
+  </aside>
+  <aside class="panel right">
+    <div class="eyebrow">Field telemetry</div><div class="section-title">Saha durumu</div>
+    <div class="statgrid"><div class="stat"><small>FPS</small><strong id="fps">--</strong></div><div class="stat"><small>TOPLANAN KANIT</small><strong id="evidence">0 / 3</strong></div><div class="stat"><small>HAVA</small><strong id="weatherLabel">AÇIK</strong></div><div class="stat"><small>HAREKET</small><strong id="speedLabel">0 km/h</strong></div></div>
+    <div class="rule"></div><div class="eyebrow">Current position</div><div class="coord" id="coords">25.7820° N<br>80.1300° W</div>
+    <div class="rule"></div><div class="eyebrow">Environment</div><div class="sub">Saat ve hava atmosfer katmanıyla temsil edilir. Uydu tabanı ve 3B binalar harita servislerinden yüklenir.</div>
+    <div class="button-row"><button class="btn secondary" id="weatherBtn">YAĞMUR</button><button class="btn secondary" id="dayBtn">GÜNDÜZ</button></div>
+    <div class="rule"></div><div class="eyebrow">World assets</div><div class="sub">İndirdiğin GLB/GLTF çevre modelini bulunduğun koordinata yerleştirebilirsin.</div>
+    <button class="btn secondary" id="importBtn" style="margin-top:10px">GLB MODELİ İÇE AKTAR</button><input id="assetInput" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden>
+    <div class="rule"></div><div class="sub">Miami Beach 3B binaları · Miami-Dade County GIS / ArcGIS SceneServer<br>Uydu görüntüsü · Esri World Imagery</div>
+  </aside>
+  <div id="crosshair"></div><div id="walkhint">WASD HAREKET · E İNCELE · ESC ÇIK</div>
+  <div id="maplegend">MIAMI BEACH · OCEAN DRIVE SECTOR · LIVE 3D DATA</div>
+  <div id="toast"></div>
+  <div id="startscreen"><div class="startcard"><div class="eyebrow">Miami Beach · Florida · 22:48 EST</div><h1>AFTER<span>HOURS.</span></h1><p>Şehir sustuğunda hikâye başlar. Gerçek Miami Beach coğrafyasını ve mevcut 3B şehir verisini kullanarak kıyı hattında iz sür.</p><div class="start-meta"><span>REAL-WORLD MAP</span><span>3D CITY DATA</span><span>INVESTIGATION 01</span></div><button class="btn" id="startBtn">VARDİYAYA BAŞLA</button><p style="font-size:9px;margin-top:13px">İlk yükleme, bağlantı hızına göre birkaç saniye sürebilir. Harita verileri çevrimiçi servislerden alınır.</p></div></div>
+  <div id="loading"><div class="loader"><div class="loader-title">MIAMI WORLD STREAMING</div><div class="loader-line"><i></i></div><div id="loadmsg" class="sub">Coğrafi servisler başlatılıyor…</div></div></div>
+</div>
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const HOME={lon:-80.1300,lat:25.7820};
+const missions=[
+ {title:'Son görüldüğü yer',lon:-80.1307,lat:25.7806,desc:'Lummus Park yakınında sahil yürüyüş yolunun kenarı. İlk kanıt burada.',hint:'Kumların yanında bırakılmış küçük bir fotoğraf.'},
+ {title:'Soluk fotoğraf',lon:-80.1287,lat:25.7843,desc:'Collins Avenue üzerinde ikinci iz. İlk kanıttan sonra açılır.',hint:'Fotoğrafın arkasına yazılmış bir oda numarası.'},
+ {title:'Gece bağlantısı',lon:-80.1324,lat:25.7860,desc:'Ocean Drive kuzey ucuna yakın son buluşma noktası.',hint:'Son görüşmenin kaydı.'}
+];
+const state={ready:false,started:false,walking:false,weather:false,day:false,active:0,collected:new Set(),lon:HOME.lon,lat:HOME.lat,heading:0,pitch:-0.04,keys:new Set(),lastFrame:performance.now(),fps:0,frames:0,lastFps:performance.now(),lastMove:performance.now()};
+let viewer,missionEntities=[];
+function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(toast._timer);toast._timer=setTimeout(()=>t.classList.remove('show'),2600)}
+function setStatus(s){$('loadmsg').textContent=s}
+function updateHud(){
+ $('coords').innerHTML=state.lat.toFixed(5)+'° N<br>'+Math.abs(state.lon).toFixed(5)+'° W';
+ $('evidence').textContent=state.collected.size+' / 3';
+ $('speedLabel').textContent=(state.keys.size? (state.keys.has('Shift')?18:5):0)+' km/h';
+ $('modepill').textContent=state.walking?'ON FOOT':'EXPLORATION';
+ $('weatherLabel').textContent=state.weather?'YAĞMURLU':'AÇIK';
+ document.querySelectorAll('.mission').forEach((el,i)=>{el.classList.toggle('active',i===state.active);el.querySelector('.tag').textContent=state.collected.has(i)?'TAMAMLANDI':(i===0||state.collected.has(i-1)?'ANA GÖREV':'KİLİTLİ')});
+}
+function unlockMission(i){if(i<0||i>=missions.length||state.collected.has(i))return;state.active=i;updateHud();const m=missions[i];viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,260),orientation:{heading:0,pitch:Cesium.Math.toRadians(-48),roll:0},duration:2});toast('GÖREV GÜNCELLENDİ · '+m.title.toUpperCase())}
+function collectEvidence(i){
+ if(i!==state.active){toast('Önce önceki kanıtı bulmalısın.');return}
+ if(state.collected.has(i)){toast('Bu kanıt zaten kaydedildi.');return}
+ state.collected.add(i);updateHud();
+ toast('KANIT KAYDEDİLDİ · '+missions[i].hint);
+ if(i<2){state.active=i+1;updateHud();setTimeout(()=>{const m=missions[i+1];viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,380),orientation:{heading:0,pitch:Cesium.Math.toRadians(-42),roll:0},duration:3});toast('YENİ İZ AÇILDI · '+missions[i+1].title.toUpperCase())},1200)}
+ else{toast('DOSYA TAMAMLANDI · TANIK BULUNDU');$('maplegend').textContent='CASE 001 · CLOSED · MIAMI BEACH'}
+}
+function distanceMeters(a,b){const dy=(a.lat-b.lat)*111320,dx=(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180);return Math.hypot(dx,dy)}
+function focusMission(){const m=missions[state.active];viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,210),orientation:{heading:0,pitch:Cesium.Math.toRadians(-48),roll:0},duration:1.8})}
+function addMissionMarkers(){
+ missions.forEach((m,i)=>{
+  const e=viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,4),point:{pixelSize:12,color:i===0?Cesium.Color.fromCssColorString('#e7bc78'):Cesium.Color.fromCssColorString('#65d8dc'),outlineColor:Cesium.Color.WHITE,outlineWidth:2,disableDepthTestDistance:100000},label:{text:String(i+1).padStart(2,'0')+'  '+m.title.toUpperCase(),font:'10px sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,pixelOffset:new Cesium.Cartesian2(0,-16),disableDepthTestDistance:100000}});
+  e.properties={missionIndex:i};missionEntities.push(e);
+ });
+}
+function setWalking(on){
+ state.walking=on;
+ if(on){$('walkBtn').textContent='KEŞİF MODUNA DÖN';$('crosshair').style.display='block';$('walkhint').style.display='block';viewer.scene.screenSpaceCameraController.enableInputs=false;cameraAtPlayer();viewer.canvas.requestPointerLock?.();toast('YÜRÜME MODU · WASD ile hareket et')}
+ else{$('walkBtn').textContent='YÜRÜME MODUNU BAŞLAT';$('crosshair').style.display='none';$('walkhint').style.display='none';document.exitPointerLock?.();viewer.scene.screenSpaceCameraController.enableInputs=true;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(state.lon,state.lat,420),orientation:{heading:state.heading,pitch:Cesium.Math.toRadians(-38),roll:0},duration:.8})}
+ updateHud();
+}
+function cameraAtPlayer(){
+ const pos=Cesium.Cartesian3.fromDegrees(state.lon,state.lat,2.0);
+ viewer.camera.setView({destination:pos,orientation:{heading:state.heading,pitch:state.pitch,roll:0}});
+}
+function movePlayer(dt){
+ if(!state.walking)return;
+ let forward=0,right=0;
+ if(state.keys.has('w')||state.keys.has('ArrowUp'))forward++;
+ if(state.keys.has('s')||state.keys.has('ArrowDown'))forward--;
+ if(state.keys.has('d')||state.keys.has('ArrowRight'))right++;
+ if(state.keys.has('a')||state.keys.has('ArrowLeft'))right--;
+ if(!forward&&!right)return;
+ const speed=(state.keys.has('Shift')?5.5:1.65)*dt;
+ const f=forward*speed,r=right*speed;
+ const north=f*Math.cos(state.heading)-r*Math.sin(state.heading);
+ const east=f*Math.sin(state.heading)+r*Math.cos(state.heading);
+ state.lat+=north/111320;
+ state.lon+=east/(111320*Math.max(.1,Math.cos(state.lat*Math.PI/180)));
+ cameraAtPlayer();
+ const m=missions[state.active];
+ if(distanceMeters(state,m)<38){collectEvidence(state.active)}
+}
+async function init(){
+ try{
+  if(!window.Cesium)throw new Error('CesiumJS yüklenemedi. CDN bağlantısını kontrol et.');
+  viewer=new Cesium.Viewer('scene',{animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,terrainProvider:new Cesium.EllipsoidTerrainProvider(),imageryProvider:false,requestRenderMode:false,maximumRenderTimeChange:Infinity,scene3DOnly:true,shouldAnimate:true,contextOptions:{webgl:{alpha:false,antialias:true}}});
+  viewer.imageryLayers.addImageryProvider(await Cesium.ArcGisMapServerImageryProvider.fromUrl('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'));
+  setStatus('Miami Beach 3B bina katmanı yükleniyor…');
+  const i3sUrl='https://services8.arcgis.com/aN6VbhGm9QnG1H62/arcgis/rest/services/City_of_Miami_Beach_Sea_Level_Rise_Freideriki_WSL1/SceneServer';
+  try{
+   const buildings=await Cesium.I3SDataProvider.fromUrl(i3sUrl);
+   viewer.scene.primitives.add(buildings);
+   $('maplegend').textContent='MIAMI BEACH · REAL 3D BUILDINGS · LIVE SCENE LAYER';
+  }catch(e){console.warn('3D building layer unavailable; satellite base remains active.',e);toast('3B bina servisi şu an yanıt vermedi; uydu haritasıyla devam ediliyor.')}
+  viewer.scene.globe.enableLighting=true;
+  viewer.scene.globe.maximumScreenSpaceError=2.2;
+  viewer.scene.globe.depthTestAgainstTerrain=false;
+  viewer.scene.fog.enabled=true;viewer.scene.fog.density=0.00012;
+  viewer.scene.postProcessStages.fxaa.enabled=true;
+  viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(HOME.lon,HOME.lat,1650),orientation:{heading:Cesium.Math.toRadians(8),pitch:Cesium.Math.toRadians(-34),roll:0}});
+  addMissionMarkers();
+  state.ready=true;$('loading').classList.add('done');
+  $('startBtn').addEventListener('click',()=>{$('startscreen').classList.add('hidden');state.started=true;focusMission();toast('VARDİYA BAŞLADI · OCEAN DRIVE')});
+  $('walkBtn').addEventListener('click',()=>setWalking(!state.walking));
+  $('focusBtn').addEventListener('click',focusMission);
+  $('overviewBtn').addEventListener('click',()=>{setWalking(false);viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(HOME.lon,HOME.lat,1900),orientation:{heading:Cesium.Math.toRadians(5),pitch:Cesium.Math.toRadians(-55),roll:0},duration:2})});
+  $('weatherBtn').addEventListener('click',()=>{state.weather=!state.weather;$('rain').style.opacity=state.weather?'.65':'0';$('weatherBtn').textContent=state.weather?'HAVAYI TEMİZLE':'YAĞMUR';updateHud()});
+  $('dayBtn').addEventListener('click',()=>{state.day=!state.day;viewer.scene.globe.enableLighting=!state.day;$('dayBtn').textContent=state.day?'GECE':'GÜNDÜZ';$('clock').textContent=state.day?'MIAMI · 14:20':'MIAMI · 22:48';toast(state.day?'GÜNDÜZ IŞIĞI':'GECE ATMOSFERİ')});
+  $('missionlist').addEventListener('click',e=>{const item=e.target.closest('.mission');if(!item)return;const i=Number(item.dataset.id);if(i>0&&!state.collected.has(i-1)){toast('Bu görev henüz kilitli.');return}state.active=i;updateHud();focusMission()});
+  $('importBtn').addEventListener('click',()=>$('assetInput').click());
+  $('assetInput').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{toast('GLB modeli yükleniyor…');const url=URL.createObjectURL(file);const matrix=Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(state.lon,state.lat,0));const model=await Cesium.Model.fromGltfAsync({url:url,modelMatrix:matrix,scale:1,minimumPixelSize:36,maximumScale:250});viewer.scene.primitives.add(model);toast('MODEL EKLENDİ · '+file.name)}catch(err){console.error(err);toast('Model yüklenemedi: '+err.message)}finally{e.target.value=''}});
+  updateHud();
+ }catch(err){console.error(err);setStatus('Hata: '+err.message);$('loading').classList.add('done');toast('Dünya yüklenemedi: '+err.message)}
+}
+document.addEventListener('keydown',e=>{
+ const k=e.key.toLowerCase();
+ if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){state.keys.add(k);if(state.walking)e.preventDefault()}
+ if(k==='e'&&state.walking){collectEvidence(state.active)}
+ if(k==='escape'){state.keys.clear()}
+});
+document.addEventListener('keyup',e=>state.keys.delete(e.key.toLowerCase()));
+document.addEventListener('mousemove',e=>{if(state.walking&&document.pointerLockElement){state.heading-=e.movementX*.0022;state.pitch=Math.max(-.55,Math.min(.45,state.pitch-e.movementY*.0018));cameraAtPlayer()}});
+document.addEventListener('pointerlockchange',()=>{if(state.walking&&!document.pointerLockElement){$('walkhint').textContent='FAREYİ YAKALAMAK İÇİN OYUN ALANINA TIKLA · ESC ÇIK'}else{$('walkhint').textContent='WASD HAREKET · E İNCELE · ESC ÇIK'}});
+let previous=performance.now();
+function tick(now){
+ const dt=Math.min(.05,(now-previous)/1000);previous=now;
+ movePlayer(dt);
+ state.frames++;
+ if(now-state.lastFps>500){$('fps').textContent=Math.round(state.frames*1000/(now-state.lastFps));state.frames=0;state.lastFps=now;updateHud()}
+ if(viewer&&viewer.scene)viewer.scene.requestRender();
+ requestAnimationFrame(tick);
+}
+init();requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
