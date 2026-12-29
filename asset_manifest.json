@@ -1,0 +1,34 @@
+{
+  "project": "MIAMI: AFTER HOURS",
+  "type": "CesiumJS static web prototype",
+  "entrypoint": "index.html",
+  "dependencies": [
+    {
+      "name": "CesiumJS",
+      "version": "1.124",
+      "delivery": "CDN",
+      "url": "https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"
+    },
+    {
+      "name": "Esri World Imagery",
+      "delivery": "ArcGIS MapServer",
+      "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
+    },
+    {
+      "name": "Miami Beach Buildings3D_MiamiBeach",
+      "delivery": "ArcGIS I3S SceneServer",
+      "url": "https://services8.arcgis.com/aN6VbhGm9QnG1H62/arcgis/rest/services/City_of_Miami_Beach_Sea_Level_Rise_Freideriki_WSL1/SceneServer",
+      "dataVintage": 2015,
+      "notes": "LOD2-style building geometry derived from 2015 planimetric building data; not photorealistic facade scans."
+    }
+  ],
+  "localAssets": [],
+  "userImportedFormats": [
+    ".glb",
+    ".gltf"
+  ],
+  "build": {
+    "required": false,
+    "framework": "static HTML"
+  }
+}
