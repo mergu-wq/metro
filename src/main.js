@@ -4,7 +4,7 @@ import {
   jumpBody, isPlayerGrounded, teleportBody
 } from "./physics.js";
 import { createWorld } from "./world.js";
-import { createRenderPipeline, createRain, createWetPuddle, setNightEnvironment } from "./effects.js";
+import { createRenderPipeline, createRain, createWetPuddle, setNightEnvironment, createMiamiAtmosphere } from "./effects.js";
 import { normalizeEvidenceState, nextEvidenceIndex, recordEvidence, evidenceProgress } from "./investigation.js";
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +24,7 @@ renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x07121c);
 scene.fog = new THREE.FogExp2(0x101b27, 0.0026);
+createMiamiAtmosphere(scene);
 const camera = new THREE.PerspectiveCamera(79, window.innerWidth / window.innerHeight, 0.08, 1000);
 camera.rotation.order = "YXZ";
 const fill = new THREE.HemisphereLight(0x9fb9bf, 0x1d2423, 0.13);
@@ -347,7 +348,8 @@ function setRain(enabled) {
   $("weather-label").textContent = enabled ? "TROPICAL RAIN" : "CLEAR";
   $("weather-btn").textContent = enabled ? "CLEAR WEATHER" : "RAIN";
   scene.fog.density = isDay ? (enabled ? 0.0028 : 0.0015) : enabled ? 0.0038 : 0.0026;
-  pipeline.setBloom(enabled ? 0.52 : 0.45);
+  pipeline.setBloom(enabled ? 0.25 : 0.22);
+  world?.setWetness?.(enabled);
   showToast(enabled ? "TROPICAL SHOWER MOVING IN" : "RAIN FRONT HAS PASSED");
 }
 function setDay(enabled) {
