@@ -39,6 +39,8 @@ jobs:
         run: node scripts/validate-miami-streets.mjs
       - name: Validate Miami Beach parcel, historic and OSM context
         run: node scripts/validate-miami-urban.mjs
+      - name: Audit spatial matches to county LOD2 buildings
+        run: node scripts/audit-miami-urban-matches.mjs
 
       - name: Prepare GitHub Pages site
         run: |
