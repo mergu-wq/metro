@@ -67,7 +67,10 @@ function unzipJpegs(zip) {
 const materialSets = [
   ["Asphalt001_1K-JPG.zip", "asphalt"],
   ["Concrete047A_1K-JPG.zip", "concrete"],
-  ["PaintedPlaster017_1K-JPG.zip", "facade"]
+  ["PaintedPlaster017_1K-JPG.zip", "facade"],
+  ["PavingStones144_1K-JPG.zip", "pavers"],
+  ["Planks021_1K-JPG.zip", "deck"],
+  ["Ground055S_1K-JPG.zip", "sand"]
 ];
 for (const [archive, prefix] of materialSets) {
   try {
