@@ -46,6 +46,7 @@ The asset pages publish the materials under CC0. ZIP downloads are requested by 
 - The layer is a Z-enabled esriGeometryMultiPatch model of Miami Beach planimetric buildings from 2015. The county describes roof forms including eaves, gables and slopes; SOURCE values distinguish LiDAR-derived (L) and Miami-Dade planimetric (P) features. The source spatial reference is Web Mercator with metre units.
 - Geometry is queried around the South Beach game block as native `f=json` MultiPatch binary surfaces. The build decompresses the 12-byte-wrapped zlib payload and decodes part offsets/types, XY vertices and the per-vertex Z array; those real surfaces are converted into batched Three.js geometry and a matching static Rapier trimesh.
 - In the current live extract, the 2015 LOD2 `HEIGHT` field is confirmed as metres from 10 same-feature comparisons (median geometry/attribute ratio 1.0039).
+- Rendering note: the importer separates roof planes from wall planes and applies the existing CC0 Concrete047A PBR to roofs and PaintedPlaster017 PBR to walls. Facade windows, warm-metal frames, mullions and floor stringcourses are batched procedural geometry; none of these details are misrepresented as source photogrammetry.
 - Attribution: Miami-Dade County Information Technology Department.
 
 ## Project code
