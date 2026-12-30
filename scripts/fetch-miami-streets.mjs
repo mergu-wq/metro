@@ -1,16 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MIAMI_MAP_ORIGIN, MIAMI_QUERY_EXTENT, MIAMI_WEB_MERCATOR_ENVELOPE } from "./lib/miami-extent.mjs";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-streets.geojson");
 const endpoint = "https://gisweb.miamidade.gov/arcgis/rest/services/MapCache/BaseMap/MapServer/26/query";
-const envelope = {
-  xmin: -8920339.79659513,
-  ymin: 2971740.2293168344,
-  xmax: -8919839.79659513,
-  ymax: 2972100.2293168344,
-  spatialReference: { wkid: 102100 }
-};
+const envelope = { ...MIAMI_WEB_MERCATOR_ENVELOPE, spatialReference: { wkid: 102100 } };
 const pageSize = 1000;
 const features = [];
 
@@ -66,8 +61,9 @@ try {
       provider: "Miami-Dade County Information Technology Department — GIS",
       attribution: "Miami-Dade County, ITD - GIS",
       sourceLayer: "MapCache/BaseMap / Streets5999to0 (layer 26)",
-      geometry: "County street centerlines, queried from a 500m by 360m Web Mercator envelope and returned in WGS84",
-      mapOrigin: { longitude: -80.13053, latitude: 25.78050 },
+      geometry: "County street centerlines, queried from the shared expanded Web Mercator envelope and returned in WGS84",
+      queryExtent: MIAMI_QUERY_EXTENT,
+      mapOrigin: MIAMI_MAP_ORIGIN,
       queriedAt: new Date().toISOString(),
       bounds: envelope
     },
