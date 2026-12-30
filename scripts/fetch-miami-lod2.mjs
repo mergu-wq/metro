@@ -87,7 +87,7 @@ try {
   });
   const collection={
     type:"FeatureCollection",
-    name:"Miami-Dade Miami Beach LOD2 MultiPatch — South Beach 10th Street block",
+    name:"Miami-Dade Miami Beach LOD2 MultiPatch — expanded South Beach district",
     metadata:{
       source:endpoint,attribution:"Miami-Dade County Information Technology Department",
       geometryType:"Native ArcGIS MultiPatch rings / triangle strips / fans converted to GeoJSON MultiPolygon",
