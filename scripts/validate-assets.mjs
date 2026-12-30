@@ -12,6 +12,19 @@ try {
     const geo = JSON.parse(await fs.readFile(geoPath, 'utf8'));
     if (geo.type !== 'FeatureCollection' || !Array.isArray(geo.features) || geo.features.length === 0) {
       errors.push('South Beach GeoJSON has no valid building features');
+    } else {
+      const supportedGeometry = new Set(['Polygon', 'MultiPolygon']);
+      const validFeature = geo.features.every((feature) => {
+        if (!supportedGeometry.has(feature?.geometry?.type)) return false;
+        const coordinates = feature.geometry.coordinates;
+        return Array.isArray(coordinates) && coordinates.length > 0;
+      });
+      if (!validFeature) errors.push('South Beach GeoJSON contains unsupported or empty building geometry');
+      const hasHeightData = geo.features.some((feature) => {
+        const props = feature.properties || {};
+        return Number(props.BLDG_HEIGHT) > 0 || Number(props.FLOORS) > 0;
+      });
+      if (!hasHeightData) errors.push('South Beach GeoJSON has no usable building height/floor attributes');
     }
   }
 } catch (error) {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { addGround, addStaticBuildingBox, createVehicleBody } from "./physics.js";
+import { addGround, addStaticBuildingBox, addStaticTrimesh, createVehicleBody } from "./physics.js";
 
 const loader = new GLTFLoader();
 const textureLoader = new THREE.TextureLoader();
@@ -166,6 +166,86 @@ function polygonFootprintArea(points) {
   return Math.abs(twiceArea) * 0.5;
 }
 
+function buildingHeightMeters(properties) {
+  // Miami-Dade's BLDG_HEIGHT is published in feet; convert it to the game's metre-based world.
+  const rawFeet = Number(properties.BLDG_HEIGHT);
+  if (Number.isFinite(rawFeet) && rawFeet > 0) {
+    return THREE.MathUtils.clamp(rawFeet * 0.3048, 3.4, 70);
+  }
+  const floors = Number(properties.FLOORS);
+  if (Number.isFinite(floors) && floors > 0) {
+    return THREE.MathUtils.clamp(floors * 3.25, 3.4, 70);
+  }
+  return 8.5;
+}
+
+function buildingFacadeColor(properties, objectId, palette) {
+  const use = String(properties.BLDG_TYPE || "").toUpperCase();
+  const floors = Number(properties.FLOORS) || 0;
+  const year = Number(properties.YEAR_BUILT) || 0;
+  let base = 0;
+  if (/HOTEL|MOTEL|LODG|RESORT/.test(use)) base = 2;
+  else if (/COMMERCIAL|RETAIL|OFFICE|STORE/.test(use)) base = 4;
+  else if (floors >= 12) base = 1;
+  else if (year > 0 && year < 1945) base = 0;
+  else base = 3;
+  const color = new THREE.Color(palette[base]);
+  color.offsetHSL(0, ((Math.abs(objectId) % 3) - 1) * 0.012, ((Math.abs(objectId) % 5) - 2) * 0.012);
+  return color;
+}
+
+function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices) {
+  const points = footprintPoints.map((point) => new THREE.Vector2(point.x, -point.y));
+  if (points.length < 4) return;
+  let signedArea = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    signedArea += points[i].x * points[i + 1].y - points[i + 1].x * points[i].y;
+  }
+  const isCounterClockwise = signedArea > 0;
+  const floors = THREE.MathUtils.clamp(Math.round(floorCount || buildingHeight / 3.25), 1, 36);
+  const floorHeight = buildingHeight / floors;
+
+  for (let edge = 0; edge < points.length - 1; edge++) {
+    const start = points[edge], end = points[edge + 1];
+    const dx = end.x - start.x, dz = end.y - start.y;
+    const length = Math.hypot(dx, dz);
+    if (length < 3.1) continue;
+    const tangentX = dx / length, tangentZ = dz / length;
+    const normalX = isCounterClockwise ? tangentZ : -tangentZ;
+    const normalZ = isCounterClockwise ? -tangentX : tangentX;
+    const bayCount = Math.max(1, Math.floor((length - 0.8) / 2.75));
+    const bayWidth = length / bayCount;
+    const halfWindowWidth = Math.min(0.62, bayWidth * 0.27);
+
+    for (let floor = 0; floor < floors; floor++) {
+      const windowHeight = Math.min(1.35, floorHeight * 0.52);
+      if (windowHeight < 0.62) continue;
+      const lowerY = floor * floorHeight + (floorHeight - windowHeight) * 0.5;
+      const upperY = Math.min(buildingHeight - 0.18, lowerY + windowHeight);
+      if (upperY - lowerY < 0.55) continue;
+
+      for (let bay = 0; bay < bayCount; bay++) {
+        const distance = (bay + 0.5) * bayWidth;
+        const centerX = start.x + tangentX * distance + normalX * 0.028;
+        const centerZ = start.y + tangentZ * distance + normalZ * 0.028;
+        const leftX = centerX - tangentX * halfWindowWidth;
+        const leftZ = centerZ - tangentZ * halfWindowWidth;
+        const rightX = centerX + tangentX * halfWindowWidth;
+        const rightZ = centerZ + tangentZ * halfWindowWidth;
+        const base = positions.length / 3;
+
+        positions.push(
+          leftX, lowerY, leftZ,
+          rightX, lowerY, rightZ,
+          rightX, upperY, rightZ,
+          leftX, upperY, leftZ
+        );
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+  }
+}
+
 async function addMiamiBuildingFootprints(scene, physics, onStatus) {
   const response = await fetch("/assets/geo/south-beach-building-footprints.geojson", { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade footprint data unavailable (" + response.status + ")");
@@ -173,9 +253,11 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
   if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
     throw new Error("Miami-Dade footprint GeoJSON is not a FeatureCollection");
   }
-  onStatus("Extruding surveyed Miami-Dade building footprints…");
+  onStatus("Building South Beach from county LiDAR / footprint records…");
   const geometries = [];
-  const palette = [0xd6c4b1, 0xc2d0c9, 0xd9b7aa, 0xc7c9c4, 0xb6c8cb, 0xe0d2b9];
+  const windowPositions = [];
+  const windowIndices = [];
+  const palette = [0xd9c4ad, 0xc4d0c8, 0xd9b3a7, 0xc7c9c3, 0xb9c8cd];
   let loaded = 0;
 
   for (const feature of collection.features) {
@@ -195,13 +277,8 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
         if (hole) shape.holes.push(hole.path);
       }
 
-      // Miami-Dade's HEIGHT attribute is commonly supplied in US feet; convert to scene metres.
-      // Keep a conservative fallback for records with missing or zero height.
-      const rawHeightFeet = Number(properties.HEIGHT);
-      const height = THREE.MathUtils.clamp(
-        Number.isFinite(rawHeightFeet) && rawHeightFeet > 0 ? rawHeightFeet * 0.3048 : 22 * 0.3048,
-        4.5, 58
-      );
+      const height = buildingHeightMeters(properties);
+      appendFacadeWindows(exterior.points, height, properties.FLOORS, windowPositions, windowIndices);
       const extrusion = new THREE.ExtrudeGeometry(shape, {
         depth: height, bevelEnabled: false, curveSegments: 1, steps: 1
       });
@@ -217,9 +294,8 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
         continue;
       }
 
-      const id = Number(properties.OBJECTID ?? properties.objectid ?? loaded);
-      const color = new THREE.Color(palette[Math.abs(id) % palette.length]);
-      color.offsetHSL(0, 0, ((Math.abs(id) % 5) - 2) * 0.012);
+      const objectId = Number(properties.OBJECTID ?? properties.objectid ?? loaded);
+      const color = buildingFacadeColor(properties, objectId, palette);
       const position = extrusion.attributes.position;
       const colors = new Float32Array(position.count * 3);
       for (let i = 0; i < position.count; i++) {
@@ -229,10 +305,6 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
       }
       extrusion.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       geometries.push(extrusion);
-
-      const centerX = (bounds.min.x + bounds.max.x) * 0.5;
-      const centerZ = (bounds.min.z + bounds.max.z) * 0.5;
-      addStaticBuildingBox(physics, centerX, centerZ, width, depth, height);
       loaded++;
     }
   }
@@ -240,15 +312,40 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
   if (!geometries.length) throw new Error("No usable Miami-Dade building footprints were returned");
   const merged = mergeGeometries(geometries, false);
   if (!merged) throw new Error("Building footprint geometry could not be batched");
+  merged.computeBoundingBox();
   merged.computeBoundingSphere();
+
+  // A single static Rapier trimesh follows the real building outlines instead of filling
+  // every footprint's concavities with oversized axis-aligned boxes.
+  addStaticTrimesh(physics, merged);
+
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.78, metalness: 0.025
   });
   const buildings = new THREE.Mesh(merged, material);
   buildings.castShadow = true;
   buildings.receiveShadow = true;
-  buildings.name = "Miami-Dade surveyed building footprints";
+  buildings.name = "Miami-Dade 2024 building footprints";
   scene.add(buildings);
+
+  if (windowPositions.length && windowIndices.length) {
+    const windowGeometry = new THREE.BufferGeometry();
+    windowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(windowPositions, 3));
+    windowGeometry.setIndex(windowIndices);
+    windowGeometry.computeVertexNormals();
+    const windowMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0x294650, metalness: 0.28, roughness: 0.24,
+      clearcoat: 0.52, clearcoatRoughness: 0.18,
+      emissive: 0x07131a, emissiveIntensity: 0.12,
+      side: THREE.DoubleSide
+    });
+    const windows = new THREE.Mesh(windowGeometry, windowMaterial);
+    windows.name = "Batched South Beach facade glazing";
+    windows.castShadow = false;
+    windows.receiveShadow = false;
+    scene.add(windows);
+  }
+
   geometries.forEach((geometry) => geometry.dispose());
   return loaded;
 }
