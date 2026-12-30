@@ -79,7 +79,7 @@ If the public ArcGIS service is unavailable during a build, the project keeps th
 ## Real 3D building source and height audit
 
 - LOD2 primary source: Miami-Dade County's MiamiBeach_3DModel_WSL1 MultiPatch FeatureServer layer 1. The county description identifies 2015 building models, LiDAR/planimetric source flags, Z coordinates, and roof-form detail such as eaves, gables and slopes.
-- Gap-fill source: Miami-Dade County's county-wide 2018 BuildingFootprint2D layer 0. It supplies 11 two-dimensional footprints in the South Beach query window. Its `HEIGHT` values are not assumed to be feet or metres: there are no matching `UNIQUEID` records in the current 2015 LOD2 sample, so the runtime uses an 8.5m fallback for these 2D-only buildings.
+- Gap-fill source: Miami-Dade County's county-wide 2018 BuildingFootprint2D layer 0. The expanded query retrieves the features available inside the shared South Beach extent; the exact count is recorded by the current GIS build, not hard-coded in this README. Its `HEIGHT` values are not assumed to be feet or metres: there are no matching `UNIQUEID` records in the current 2015 LOD2 sample, so the runtime uses an 8.5m fallback for these 2D-only buildings.
 - Surface maps: ambientCG PaintedPlaster017 1K CC0 PBR; the page identifies its material capture technique as surface photogrammetry. It is a generic plaster surface material, not a scan of a Miami building.
 - The local height report at `assets/geo/south-beach-height-unit-audit.json` keeps each vintage's unit result separate. Run `npm run test:geo` to query both services, decode MultiPatch surfaces, generate the Z-height comparison report and validate the live geometry.
 
