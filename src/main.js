@@ -296,7 +296,7 @@ async function initialize() {
       if (collected[item.index]) { item.collected = true; item.group.visible = false; }
     });
     $("world-status").textContent = world.buildingSource === "miami-dade-gis"
-      ? "SOUTH BEACH · MIAMI-DADE 2024 GIS"
+      ? "SOUTH BEACH · MIAMI-DADE GIS"
       : "SOUTH BEACH · ART DECO FALLBACK";
     $("loading").classList.add("hidden");
     showToast(world.buildingsLoaded + (world.buildingSource === "miami-dade-gis" ? " MIAMI GIS BUILDINGS" : " ART DECO MODELS") + " · " + (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));

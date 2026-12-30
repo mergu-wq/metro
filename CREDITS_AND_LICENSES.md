@@ -35,10 +35,9 @@ The asset pages publish the materials under CC0. ZIP downloads are requested by 
 
 ## Miami-Dade building footprint data
 
-- Miami-Dade County, 2024 Building_Footprints FeatureServer, layer 32: https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32
-- The county layer exposes polygon footprints and the BLDG_HEIGHT, FLOORS, YEAR_BUILT, BLDG_TYPE and SOURCE fields. The service was updated in December 2025 and describes its source as the county BuildingFootprint2D data, with 2018 LiDAR-derived features and a 2024 planimetric update. See the [official layer metadata](https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32) and the [Miami-Dade dataset record](https://gdsc.idsc.miami.edu/detail/mdc_building_footprints).
-- The current query is limited to the 10th Street & Ocean Drive area in South Beach. The mesh is an extrusion of county 2D footprints, not a photogrammetric scan or full LOD2 model. BLDG_HEIGHT is converted from feet to metres; FLOORS provides a conservative fallback when no positive height is supplied.
-- A secondary public data description identifies Miami BLDG_HEIGHT as a height-in-feet field; the layer's projected spatial reference is also reported in feet. The field unit should still be reconfirmed before scaling this pipeline across every district.
+- Miami-Dade County, BuildingFootprint2D FeatureServer: https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0
+- Layer metadata describes polygon building footprints and the UNIQUEID, SOURCE, YEARUPDATE, TYPE and HEIGHT attributes. The dataset includes LiDAR-derived and county planimetric sources; see the [University of Miami dataset record](https://gdsc.idsc.miami.edu/detail/mdc_building_footprints) and [ArcGIS layer metadata](https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0).
+- The current query is limited to the 10th Street & Ocean Drive area in South Beach. The mesh is an extrusion of 2D footprints, not a photogrammetric scan. The HEIGHT field is interpreted as US feet for this pass and should be verified before wider district use.
 - Map origin reference: 10th St. & Ocean Dr., Miami Beach, coordinates 25.78050, -80.13053 (Florida public beach access record).
 
 ## Project code

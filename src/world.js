@@ -194,6 +194,58 @@ function buildingFacadeColor(properties, objectId, palette) {
   return color;
 }
 
+function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices) {
+  const points = footprintPoints.map((point) => new THREE.Vector2(point.x, -point.y));
+  if (points.length < 4) return;
+  let signedArea = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    signedArea += points[i].x * points[i + 1].y - points[i + 1].x * points[i].y;
+  }
+  const isCounterClockwise = signedArea > 0;
+  const floors = THREE.MathUtils.clamp(Math.round(floorCount || buildingHeight / 3.25), 1, 36);
+  const floorHeight = buildingHeight / floors;
+
+  for (let edge = 0; edge < points.length - 1; edge++) {
+    const start = points[edge], end = points[edge + 1];
+    const dx = end.x - start.x, dz = end.y - start.y;
+    const length = Math.hypot(dx, dz);
+    if (length < 3.1) continue;
+    const tangentX = dx / length, tangentZ = dz / length;
+    const normalX = isCounterClockwise ? tangentZ : -tangentZ;
+    const normalZ = isCounterClockwise ? -tangentX : tangentX;
+    const bayCount = Math.max(1, Math.floor((length - 0.8) / 2.75));
+    const bayWidth = length / bayCount;
+    const halfWindowWidth = Math.min(0.62, bayWidth * 0.27);
+
+    for (let floor = 0; floor < floors; floor++) {
+      const windowHeight = Math.min(1.35, floorHeight * 0.52);
+      if (windowHeight < 0.62) continue;
+      const lowerY = floor * floorHeight + (floorHeight - windowHeight) * 0.5;
+      const upperY = Math.min(buildingHeight - 0.18, lowerY + windowHeight);
+      if (upperY - lowerY < 0.55) continue;
+
+      for (let bay = 0; bay < bayCount; bay++) {
+        const distance = (bay + 0.5) * bayWidth;
+        const centerX = start.x + tangentX * distance + normalX * 0.028;
+        const centerZ = start.y + tangentZ * distance + normalZ * 0.028;
+        const leftX = centerX - tangentX * halfWindowWidth;
+        const leftZ = centerZ - tangentZ * halfWindowWidth;
+        const rightX = centerX + tangentX * halfWindowWidth;
+        const rightZ = centerZ + tangentZ * halfWindowWidth;
+        const base = positions.length / 3;
+
+        positions.push(
+          leftX, lowerY, leftZ,
+          rightX, lowerY, rightZ,
+          rightX, upperY, rightZ,
+          leftX, upperY, leftZ
+        );
+        indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+  }
+}
+
 async function addMiamiBuildingFootprints(scene, physics, onStatus) {
   const response = await fetch("/assets/geo/south-beach-building-footprints.geojson", { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade footprint data unavailable (" + response.status + ")");
@@ -203,6 +255,8 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
   }
   onStatus("Building South Beach from county LiDAR / footprint records…");
   const geometries = [];
+  const windowPositions = [];
+  const windowIndices = [];
   const palette = [0xd9c4ad, 0xc4d0c8, 0xd9b3a7, 0xc7c9c3, 0xb9c8cd];
   let loaded = 0;
 
@@ -224,6 +278,7 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
       }
 
       const height = buildingHeightMeters(properties);
+      appendFacadeWindows(exterior.points, height, properties.FLOORS, windowPositions, windowIndices);
       const extrusion = new THREE.ExtrudeGeometry(shape, {
         depth: height, bevelEnabled: false, curveSegments: 1, steps: 1
       });
@@ -272,6 +327,25 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
   buildings.receiveShadow = true;
   buildings.name = "Miami-Dade 2024 building footprints";
   scene.add(buildings);
+
+  if (windowPositions.length && windowIndices.length) {
+    const windowGeometry = new THREE.BufferGeometry();
+    windowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(windowPositions, 3));
+    windowGeometry.setIndex(windowIndices);
+    windowGeometry.computeVertexNormals();
+    const windowMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0x294650, metalness: 0.28, roughness: 0.24,
+      clearcoat: 0.52, clearcoatRoughness: 0.18,
+      emissive: 0x07131a, emissiveIntensity: 0.12,
+      side: THREE.DoubleSide
+    });
+    const windows = new THREE.Mesh(windowGeometry, windowMaterial);
+    windows.name = "Batched South Beach facade glazing";
+    windows.castShadow = false;
+    windows.receiveShadow = false;
+    scene.add(windows);
+  }
+
   geometries.forEach((geometry) => geometry.dispose());
   return loaded;
 }

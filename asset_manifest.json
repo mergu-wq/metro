@@ -81,29 +81,24 @@
     "Generic model assets are not photogrammetric copies of named Miami buildings.",
     "NPC asset is not yet wired into gameplay and no skeletal NPC animation is claimed.",
     "Missing downloads are not silently replaced by placeholder building geometry.",
-    "The GIS footprint mesh is approximate extruded massing, not scanned facade texture or photogrammetric geometry.",
-    "South Beach footprints now use Miami-Dade County's 2024 Building_Footprints layer 32 and the BLDG_HEIGHT / FLOORS attributes.",
-    "GIS building collisions use one static Rapier trimesh that matches the batched extruded outline geometry; generic GLB fallbacks retain box colliders."
+    "The South Beach block is centered on 10th Street & Ocean Drive and uses a county GIS building-footprint extract when the public ArcGIS service is available.",
+    "The GIS footprint mesh is approximate extruded massing, not scanned facade texture or photogrammetric geometry."
   ],
   "geographicData": [
     {
-      "name": "Miami-Dade Building_Footprints",
+      "name": "Miami-Dade BuildingFootprint2D",
       "provider": "Miami-Dade County Information Technology Department",
-      "layer": 32,
-      "url": "https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32",
+      "url": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0",
       "coverage": "South Beach 10th Street & Ocean Drive local block",
       "fields": [
         "UNIQUEID",
         "SOURCE",
+        "YEARUPDATE",
         "TYPE",
-        "BLDG_HEIGHT",
-        "FLOORS",
-        "YEAR_BUILT",
-        "BLDG_TYPE"
+        "HEIGHT"
       ],
-      "heightUnit": "BLDG_HEIGHT is treated as feet and converted to metres; FLOORS × 3.25m is the fallback",
-      "geometry": "2D polygon footprints extruded at runtime; exact static triangle-mesh collision from the generated geometry",
-      "note": "Not photogrammetry, LOD2 roof geometry or detailed facade scans."
+      "geometry": "2D polygon footprints; extruded into approximate building massing at runtime",
+      "note": "Not photogrammetry or LOD2 roof geometry. HEIGHT is currently interpreted as US feet pending source-side unit confirmation."
     }
   ]
 }

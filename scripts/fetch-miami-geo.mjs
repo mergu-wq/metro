@@ -4,7 +4,7 @@ import path from "node:path";
 const root = process.cwd();
 const outputDir = path.join(root, "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-building-footprints.geojson");
-const endpoint = "https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32/query";
+const endpoint = "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0/query";
 
 // Map origin: 10th Street & Ocean Drive, Miami Beach. Keep the queried block aligned to world metres.
 const center = { longitude: -80.13053, latitude: 25.78050 };
@@ -29,7 +29,7 @@ async function fetchPage(offset) {
     spatialRel: "esriSpatialRelIntersects",
     inSR: "4326",
     outSR: "4326",
-    outFields: "OBJECTID,UNIQUEID,SOURCE,TYPE,BLDG_HEIGHT,FLOORS,YEAR_BUILT,BLDG_TYPE",
+    outFields: "OBJECTID,UNIQUEID,SOURCE,YEARUPDATE,TYPE,HEIGHT",
     returnGeometry: "true",
     orderByFields: "OBJECTID ASC",
     resultOffset: String(offset),
@@ -66,18 +66,15 @@ try {
   if (!features.length) throw new Error("No building footprints found inside the South Beach query envelope");
   const collection = {
     type: "FeatureCollection",
-    name: "Miami-Dade Building_Footprints 2024 — South Beach 10th Street block",
+    name: "Miami-Dade BuildingFootprint2D — South Beach 10th Street block",
     crs: { type: "name", properties: { name: "urn:ogc:def:crs:OGC:1.3:CRS84" } },
     metadata: {
       source: endpoint,
       attribution: "Miami-Dade County Information Technology Department",
-      heightField: "BLDG_HEIGHT",
-      heightUnit: "feet",
-      floorFallback: "FLOORS multiplied by 3.25 metres",
       queriedAt: new Date().toISOString(),
       mapOrigin: center,
       bounds: envelope,
-      note: "Official 2D building polygons with BLDG_HEIGHT, FLOORS, YEAR_BUILT and BLDG_TYPE attributes. Runtime extrudes the footprints into metre-scale building massing."
+      note: "Official 2D footprint polygons with HEIGHT attributes; runtime extrudes footprints into approximate 3D building massing."
     },
     features
   };

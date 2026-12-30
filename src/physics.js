@@ -29,43 +29,6 @@ export function addStaticBuildingBox(world, x, z, width, depth, height, yaw = 0)
   return world.createCollider(desc);
 }
 
-
-export function addStaticTrimesh(world, geometry) {
-  if (!world || !geometry?.attributes?.position) {
-    throw new Error("A Rapier world and indexed Three.js position geometry are required");
-  }
-  const position = geometry.attributes.position;
-  if (position.itemSize !== 3 || position.count < 3) {
-    throw new Error("Static trimesh geometry has an invalid position attribute");
-  }
-
-  const vertices = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    const offset = i * 3;
-    vertices[offset] = position.getX(i);
-    vertices[offset + 1] = position.getY(i);
-    vertices[offset + 2] = position.getZ(i);
-  }
-
-  let indices;
-  if (geometry.index) {
-    indices = Uint32Array.from(geometry.index.array);
-  } else {
-    if (position.count % 3 !== 0) {
-      throw new Error("Non-indexed trimesh geometry must contain complete triangles");
-    }
-    indices = Uint32Array.from({ length: position.count }, (_, index) => index);
-  }
-  if (indices.length < 3 || indices.length % 3 !== 0) {
-    throw new Error("Static trimesh index data must contain complete triangles");
-  }
-
-  const collider = RAPIER.ColliderDesc.trimesh(vertices, indices)
-    .setFriction(0.92)
-    .setRestitution(0.0);
-  return world.createCollider(collider);
-}
-
 export function createPlayerBody(world, x, z) {
   const body = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
