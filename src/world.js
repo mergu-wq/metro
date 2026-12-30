@@ -1032,7 +1032,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   };
 }
 
-function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices) {
+function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices, design = null) {
   const points = footprintPoints.map((point) => new THREE.Vector2(point.x, -point.y));
   if (points.length < 4) return;
   let signedArea = 0;
@@ -1051,19 +1051,22 @@ function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positi
     const tangentX = dx / length, tangentZ = dz / length;
     const normalX = isCounterClockwise ? tangentZ : -tangentZ;
     const normalZ = isCounterClockwise ? -tangentX : tangentX;
-    const bayCount = Math.max(1, Math.floor((length - 0.8) / 2.75));
+    const baySpacing = design?.baySpacing || 2.75;
+    const bayCount = Math.max(1, Math.floor((length - 0.8) / baySpacing));
     const bayWidth = length / bayCount;
-    const halfWindowWidth = Math.min(0.62, bayWidth * 0.27);
+    const halfWindowWidth = Math.min((design?.windowWidth || 1.24) * 0.5, bayWidth * 0.27);
 
     for (let floor = 0; floor < floors; floor++) {
-      const windowHeight = Math.min(1.35, floorHeight * 0.52);
+      const windowHeight = Math.min(design?.windowHeight || 1.35,
+        floorHeight * (design?.windowHeightFactor || 0.52));
       if (windowHeight < 0.62) continue;
       const lowerY = floor * floorHeight + (floorHeight - windowHeight) * 0.5;
       const upperY = Math.min(buildingHeight - 0.18, lowerY + windowHeight);
       if (upperY - lowerY < 0.55) continue;
 
       for (let bay = 0; bay < bayCount; bay++) {
-        const distance = (bay + 0.5) * bayWidth;
+        const stagger = design ? ((design.variant % 3) - 1) * bayWidth * 0.025 : 0;
+        const distance = (bay + 0.5) * bayWidth + stagger;
         const centerX = start.x + tangentX * distance + normalX * 0.028;
         const centerZ = start.y + tangentZ * distance + normalZ * 0.028;
         const leftX = centerX - tangentX * halfWindowWidth;
@@ -1139,8 +1142,13 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
         osmTags: tags, properties, heightUnit,
         fallback: buildingHeightMeters(properties, heightUnit)
       });
+      const seed = stableArchitectureSeed(properties.UNIQUEID || properties.OBJECTID || loaded);
+      const design = createFacadeDesignProfile({
+        style, seed, yearBuilt: Number(parcel.YEAR_BUILT) || 0,
+        buildingHeight: height, osmTags: tags, parcel
+      });
       const floorCount = Number(tags["building:levels"]) || Number(properties.FLOORS) || undefined;
-      appendFacadeWindows(exterior.points, height, floorCount, windowPositions, windowIndices);
+      appendFacadeWindows(exterior.points, height, floorCount, windowPositions, windowIndices, design);
       const extrusion = new THREE.ExtrudeGeometry(shape, {
         depth: height, bevelEnabled: false, curveSegments: 1, steps: 1
       });
@@ -1657,7 +1665,9 @@ function addOSMBlockGeometry(scene, urbanContext, sidewalkMaterial) {
   });
   const shrubMaterial = new THREE.MeshStandardMaterial({ color: 0x3d6645, roughness: 0.96 });
   const shrubGeometry = new THREE.SphereGeometry(0.42, 9, 7);
-  let openSpaceCount = 0, plantedShrubCount = 0;
+  const openSpaceGeometries = [];
+  const shrubPlacements = [];
+  let openSpaceCount = 0;
   for (const feature of urbanContext?.openSpaces || []) {
     const geometryData = feature.geometry;
     const polygons = geometryData.type === "Polygon" ? [geometryData.coordinates] : geometryData.coordinates;
@@ -1674,30 +1684,50 @@ function addOSMBlockGeometry(scene, urbanContext, sidewalkMaterial) {
       const geometry = new THREE.ShapeGeometry(shape, 1);
       geometry.rotateX(-Math.PI / 2);
       geometry.computeVertexNormals();
-      const patch = new THREE.Mesh(geometry, greenMaterial);
-      patch.position.y = 0.035;
-      patch.name = "Mapped South Beach pocket garden / grass verge";
-      patch.receiveShadow = true; scene.add(patch);
+      openSpaceGeometries.push(geometry);
       openSpaceCount++;
 
       const centerX = exterior.points.reduce((total, point) => total + point.x, 0) / exterior.points.length;
       const centerZ = -exterior.points.reduce((total, point) => total + point.y, 0) / exterior.points.length;
       const shrubCount = area > 500 ? 4 : 2;
       for (let index = 0; index < shrubCount; index++) {
-        const shrub = new THREE.Mesh(shrubGeometry, shrubMaterial);
         const angle = (index / shrubCount) * Math.PI * 2;
-        shrub.position.set(centerX + Math.cos(angle) * 1.15, 0.34, centerZ + Math.sin(angle) * 1.15);
-        shrub.scale.set(1.25, 0.85, 0.9);
-        shrub.castShadow = true; shrub.receiveShadow = true;
-        shrub.name = "Mapped courtyard sea-grape planting";
-        scene.add(shrub); plantedShrubCount++;
+        shrubPlacements.push({
+          x: centerX + Math.cos(angle) * 1.15,
+          z: centerZ + Math.sin(angle) * 1.15,
+          sx: 1.25, sy: 0.85, sz: 0.9, yaw: angle
+        });
       }
     }
   }
+  if (openSpaceGeometries.length) {
+    const merged = mergeGeometries(openSpaceGeometries, false);
+    openSpaceGeometries.forEach((geometry) => geometry.dispose());
+    if (merged) {
+      const patches = new THREE.Mesh(merged, greenMaterial);
+      patches.position.y = 0.035;
+      patches.name = "Batched mapped South Beach pocket gardens and grass verges";
+      patches.receiveShadow = true; scene.add(patches);
+    }
+  }
+  if (shrubPlacements.length) {
+    const shrubs = new THREE.InstancedMesh(shrubGeometry, shrubMaterial, shrubPlacements.length);
+    const dummy = new THREE.Object3D();
+    shrubPlacements.forEach((placement, index) => {
+      dummy.position.set(placement.x, 0.34, placement.z);
+      dummy.rotation.y = placement.yaw;
+      dummy.scale.set(placement.sx, placement.sy, placement.sz);
+      dummy.updateMatrix(); shrubs.setMatrixAt(index, dummy.matrix);
+    });
+    shrubs.instanceMatrix.needsUpdate = true;
+    shrubs.castShadow = true; shrubs.receiveShadow = true;
+    shrubs.name = "Instanced mapped courtyard sea-grape planting";
+    scene.add(shrubs);
+  }
   console.info("[South Beach blocks] " + pathCount + " mapped block paths, " +
     openSpaceCount + " green courtyard / garden polygons and " +
-    plantedShrubCount + " planted shrubs.");
-  return { paths: pathCount, openSpaces: openSpaceCount, shrubs: plantedShrubCount };
+    shrubPlacements.length + " instanced shrubs.");
+  return { paths: pathCount, openSpaces: openSpaceCount, shrubs: shrubPlacements.length };
 }
 
 function addBeachTower(scene, x, z, number) {
