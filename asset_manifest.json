@@ -1,8 +1,8 @@
 {
   "project": "MIAMI — After Hours",
-  "slice": "South Beach-inspired original playable block",
+  "slice": "Expanded South Beach street district around Ocean Drive and 10th Street",
   "engine": "Three.js WebGLRenderer + Rapier 3D physics",
-  "assetPolicy": "Free assets only; pulled during Vercel build if upstream sources respond",
+  "assetPolicy": "Free assets only; downloaded during local, GitHub Actions or Vercel builds when upstream sources respond",
   "models": [
     {
       "file": "art-deco-apartment-building.glb",
@@ -104,7 +104,9 @@
     "EPSG:3857 LOD2 coordinates and WGS84 footprints are both converted into the same local ground-metre frame using the Web Mercator latitude scale correction.",
     "Commercial photogrammetry candidates were evaluated but not imported: Aerometrex requires a quote; 3D CAD Browser Miami 2025 excludes South Beach in its published bounds and requires a paid account.",
     "2015 LOD2 roof planes are rendered with a separate Concrete047A CC0 PBR material; wall planes retain PaintedPlaster017 CC0 PBR.",
-    "LOD2 facade glazing is enhanced with batched warm-metal frames, central mullions and restrained floor stringcourses; these are procedural render details, not photographed building textures."
+    "LOD2 facade glazing is enhanced with batched warm-metal frames, central mullions and restrained floor stringcourses; these are procedural render details, not photographed building textures.",
+    "The playable district now queries an expanded 500m by 360m county GIS window and renders Miami-Dade road centerlines as street ribbons with parallel sidewalk strips and pedestrian crossings.",
+    "The road network is an approximation derived from county centerlines; the layer does not supply measured curb-to-curb widths or complete sidewalk polygons."
   ],
   "geographicData": [
     {
@@ -140,7 +142,18 @@
       "heightUnit": "Inconclusive for this extract (0 matched UNIQUEIDs); runtime uses 8.5m fallback without unit conversion",
       "geometry": "2D polygon gap-fill, extruded only for buildings absent from LOD2 UNIQUEID set",
       "note": "County-wide Web Mercator extent includes Miami Beach."
+    },
+    {
+      "name": "Miami-Dade County Streets5999to0",
+      "provider": "Miami-Dade County Information Technology Department — GIS",
+      "layer": 26,
+      "year": "Current published county street network",
+      "url": "https://gisweb.miamidade.gov/arcgis/rest/services/MapCache/BaseMap/MapServer/26",
+      "coverage": "Expanded South Beach query envelope around Ocean Drive and 10th Street",
+      "geometry": "WGS84 street centerlines used to build road ribbons, parallel sidewalks and junction crossings",
+      "attribution": "Miami-Dade County, ITD - GIS",
+      "note": "Street widths are presentation estimates because this layer supplies centerlines, not surveyed pavement edges."
     }
   ],
-  "version": "0.4.3"
+  "version": "0.6.0"
 }

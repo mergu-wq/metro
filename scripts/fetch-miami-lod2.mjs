@@ -6,7 +6,7 @@ const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-lod2-buildings.geojson");
 const endpoint = "https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1/query";
 const mapOrigin = { longitude: -80.13053, latitude: 25.78050 };
-const envelope = {"xmin":-8920195.79659513,"ymin":2971866.2293168344,"xmax":-8919983.79659513,"ymax":2971974.2293168344,"spatialReference":{"wkid":102100}};
+const envelope = {"xmin":-8920339.79659513,"ymin":2971740.2293168344,"xmax":-8919839.79659513,"ymax":2972100.2293168344,"spatialReference":{"wkid":102100}};
 const pageSize = 500;
 
 function visitCoordinates(value, callback) {
@@ -87,7 +87,7 @@ try {
   });
   const collection={
     type:"FeatureCollection",
-    name:"Miami-Dade Miami Beach LOD2 MultiPatch — South Beach 10th Street block",
+    name:"Miami-Dade Miami Beach LOD2 MultiPatch — expanded South Beach district",
     metadata:{
       source:endpoint,attribution:"Miami-Dade County Information Technology Department",
       geometryType:"Native ArcGIS MultiPatch rings / triangle strips / fans converted to GeoJSON MultiPolygon",

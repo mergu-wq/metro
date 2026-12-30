@@ -87,14 +87,14 @@ export function setNightEnvironment(scene, keyLight, fillLight, lamps, isDay) {
   if (isDay) {
     scene.background.set(0x87aab7);
     scene.fog.color.set(0x8aaab3);
-    scene.fog.density = 0.0026;
+    scene.fog.density = 0.0015;
     keyLight.intensity = 2.4;
     fillLight.intensity = 0.48;
     lamps.forEach((lamp) => { lamp.visible = false; });
   } else {
     scene.background.set(0x07121c);
     scene.fog.color.set(0x101b27);
-    scene.fog.density = 0.006;
+    scene.fog.density = 0.0026;
     keyLight.intensity = 0.42;
     fillLight.intensity = 0.13;
     lamps.forEach((lamp) => { lamp.visible = true; });

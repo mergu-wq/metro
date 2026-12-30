@@ -5,7 +5,7 @@ const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-building-footprints.geojson");
 const endpoint = "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0/query";
 const mapOrigin = { longitude: -80.13053, latitude: 25.78050 };
-const envelope = {"xmin":-8920195.79659513,"ymin":2971866.2293168344,"xmax":-8919983.79659513,"ymax":2971974.2293168344,"spatialReference":{"wkid":102100}};
+const envelope = {"xmin":-8920339.79659513,"ymin":2971740.2293168344,"xmax":-8919839.79659513,"ymax":2972100.2293168344,"spatialReference":{"wkid":102100}};
 const pageSize = 2000;
 
 async function fetchPage(offset) {
@@ -45,7 +45,7 @@ try {
   } while (exceeded || lastPageCount === pageSize);
   const collection = {
     type: "FeatureCollection",
-    name: "Miami-Dade BuildingFootprint2D — South Beach 10th Street block",
+    name: "Miami-Dade BuildingFootprint2D — expanded South Beach district",
     crs: { type: "name", properties: { name: "urn:ogc:def:crs:OGC:1.3:CRS84" } },
     metadata: {
       source: endpoint, attribution: "Miami-Dade County Information Technology Department",

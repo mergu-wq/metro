@@ -3,6 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addGround, addStaticBuildingBox, addStaticTrimesh, createVehicleBody } from "./physics.js";
 import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGround } from "./geo-projection.js";
+import { buildStreetRibbon, cleanStreetPath, offsetStreetPath } from "./street-network.js";
 
 const loader = new GLTFLoader();
 const textureLoader = new THREE.TextureLoader();
@@ -801,6 +802,362 @@ function addEvidence(scene, specs) {
   });
 }
 
+function makeRibbonGeometry(ribbon) {
+  if (!ribbon.positions.length || !ribbon.indices.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(ribbon.positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(ribbon.uvs, 2));
+  geometry.setIndex(ribbon.indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function streetName(properties) {
+  return String(properties.SNAME || [
+    properties.PRE_DIR, properties.ST_NAME, properties.ST_TYPE, properties.SUF_DIR
+  ].filter(Boolean).join(" ") || "SOUTH BEACH STREET").trim().toUpperCase();
+}
+
+function streetHalfWidth(name) {
+  if (/(OCEAN|COLLINS|WASHINGTON|ALTON|LINCOLN)/.test(name)) return 5.9;
+  if (/(PARK|MERIDIAN|EUCLID|JEFFERSON)/.test(name)) return 5.25;
+  return 4.65;
+}
+
+function intersectStreetSegments(a, b, c, d) {
+  const rx = b.x - a.x, rz = b.z - a.z;
+  const sx = d.x - c.x, sz = d.z - c.z;
+  const denominator = rx * sz - rz * sx;
+  if (Math.abs(denominator) < 0.0001) return null;
+  const qx = c.x - a.x, qz = c.z - a.z;
+  const t = (qx * sz - qz * sx) / denominator;
+  const u = (qx * rz - qz * rx) / denominator;
+  if (t < 0.08 || t > 0.92 || u < 0.08 || u > 0.92) return null;
+  return {
+    x: a.x + rx * t,
+    z: a.z + rz * t,
+    tangentA: { x: rx / Math.hypot(rx, rz), z: rz / Math.hypot(rx, rz) },
+    tangentB: { x: sx / Math.hypot(sx, sz), z: sz / Math.hypot(sx, sz) }
+  };
+}
+
+function appendCrosswalkStripes(target, center, tangent, halfRoadWidth) {
+  const normal = { x: -tangent.z, z: tangent.x };
+  const across = halfRoadWidth * 0.88;
+  const along = 0.24;
+  for (let stripe = -3; stripe <= 3; stripe++) {
+    const offset = stripe * 0.82;
+    const cx = center.x + tangent.x * offset;
+    const cz = center.z + tangent.z * offset;
+    const corners = [
+      [cx - tangent.x * along - normal.x * across, 0.042, cz - tangent.z * along - normal.z * across],
+      [cx + tangent.x * along - normal.x * across, 0.042, cz + tangent.z * along - normal.z * across],
+      [cx + tangent.x * along + normal.x * across, 0.042, cz + tangent.z * along + normal.z * across],
+      [cx - tangent.x * along + normal.x * across, 0.042, cz - tangent.z * along + normal.z * across]
+    ];
+    const base = target.positions.length / 3;
+    for (const corner of corners) target.positions.push(...corner);
+    target.indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+}
+
+function pointAlongStreet(points, distance) {
+  let travelled = 0;
+  for (let index = 1; index < points.length; index++) {
+    const a = points[index - 1], b = points[index];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const segmentLength = Math.hypot(dx, dz);
+    if (travelled + segmentLength >= distance) {
+      const t = THREE.MathUtils.clamp((distance - travelled) / Math.max(0.001, segmentLength), 0, 1);
+      return { x: a.x + dx * t, z: a.z + dz * t, tangent: { x: dx / segmentLength, z: dz / segmentLength } };
+    }
+    travelled += segmentLength;
+  }
+  return null;
+}
+
+function addStaticStreetLamp(scene, x, z, yaw = 0) {
+  const group = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0x263235, metalness: 0.68, roughness: 0.42 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 5.4, 8), metal);
+  pole.position.y = 2.7; group.add(pole);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.065, 0.065), metal);
+  arm.position.set(0.38, 5.18, 0); group.add(arm);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.24), metal);
+  head.position.set(0.78, 5.14, 0); group.add(head);
+  const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.13),
+    new THREE.MeshBasicMaterial({ color: 0xffd9a5, toneMapped: false }));
+  emitter.rotation.x = -Math.PI / 2; emitter.position.set(0.78, 5.07, 0); group.add(emitter);
+  group.position.set(x, 0, z); group.rotation.y = yaw; scene.add(group);
+}
+
+function addStreetNameSign(scene, x, z, name, yaw = 0) {
+  if (!name || name.length > 34) return;
+  const group = new THREE.Group();
+  const postMaterial = new THREE.MeshStandardMaterial({ color: 0x303d3d, metalness: 0.6, roughness: 0.4 });
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.25, 8), postMaterial);
+  post.position.y = 1.62; group.add(post);
+  const signCanvas = document.createElement("canvas");
+  signCanvas.width = 512; signCanvas.height = 96;
+  const context = signCanvas.getContext("2d");
+  context.fillStyle = "#164b47"; context.fillRect(0, 0, 512, 96);
+  context.strokeStyle = "#c6dbc2"; context.lineWidth = 7; context.strokeRect(4, 4, 504, 88);
+  context.font = "bold 35px Arial"; context.textAlign = "center"; context.textBaseline = "middle";
+  context.fillStyle = "#f1f1dc"; context.fillText(name.slice(0, 30), 256, 49);
+  const texture = new THREE.CanvasTexture(signCanvas); texture.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.35, 0.63),
+    new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
+  sign.position.y = 3.0; sign.rotation.y = yaw; group.add(sign);
+  group.position.set(x, 0, z); scene.add(group);
+}
+
+async function addMiamiStreetNetwork(scene, asphaltMaterial, concreteMaterial, onStatus) {
+  const url = new URL("../assets/geo/south-beach-streets.geojson", import.meta.url);
+  const response = await fetch(url, { cache: "force-cache" });
+  if (!response.ok) throw new Error("Miami-Dade county street centerlines unavailable (" + response.status + ")");
+  const collection = await response.json();
+  if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
+    throw new Error("Miami-Dade street data is not a GeoJSON FeatureCollection");
+  }
+  const roadGeometries = [], sidewalkGeometries = [];
+  const lineMaterial = new THREE.MeshStandardMaterial({
+    color: 0xd8d5c7, roughness: 0.88, metalness: 0.01
+  });
+  const paths = [];
+  for (const feature of collection.features) {
+    const geometry = feature?.geometry;
+    const properties = feature?.properties || {};
+    const rawLines = geometry?.type === "LineString" ? [geometry.coordinates]
+      : geometry?.type === "MultiLineString" ? geometry.coordinates : [];
+    for (const rawLine of rawLines) {
+      const points = cleanStreetPath((rawLine || []).map((coordinate) => {
+        const local = longitudeLatitudeToLocalGround(Number(coordinate[0]), Number(coordinate[1]));
+        return { x: local.x, z: -local.northing };
+      }));
+      if (points.length < 2) continue;
+      const name = streetName(properties);
+      const halfWidth = streetHalfWidth(name);
+      const road = makeRibbonGeometry(buildStreetRibbon(points, halfWidth, 0.012));
+      if (road) roadGeometries.push(road);
+      const sidewalkOffset = halfWidth + 1.45;
+      const sidewalkNorth = makeRibbonGeometry(buildStreetRibbon(
+        offsetStreetPath(points, sidewalkOffset), 1.35, 0.028
+      ));
+      const sidewalkSouth = makeRibbonGeometry(buildStreetRibbon(
+        offsetStreetPath(points, -sidewalkOffset), 1.35, 0.028
+      ));
+      if (sidewalkNorth) sidewalkGeometries.push(sidewalkNorth);
+      if (sidewalkSouth) sidewalkGeometries.push(sidewalkSouth);
+      const length = points.slice(1).reduce((total, point, index) =>
+        total + Math.hypot(point.x - points[index].x, point.z - points[index].z), 0);
+      paths.push({ points, name, halfWidth, length });
+    }
+  }
+  if (!roadGeometries.length) throw new Error("No valid Miami-Dade street centerlines were found");
+
+  const roads = mergeGeometries(roadGeometries, false);
+  const sidewalks = mergeGeometries(sidewalkGeometries, false);
+  roadGeometries.forEach((geometry) => geometry.dispose());
+  sidewalkGeometries.forEach((geometry) => geometry.dispose());
+  if (!roads || !sidewalks) throw new Error("Street ribbon geometry could not be merged");
+  roads.computeBoundingSphere(); sidewalks.computeBoundingSphere();
+  const roadMesh = new THREE.Mesh(roads, asphaltMaterial);
+  roadMesh.name = "Miami-Dade street centerline network — road surfaces";
+  roadMesh.receiveShadow = true; scene.add(roadMesh);
+  const sidewalkMesh = new THREE.Mesh(sidewalks, concreteMaterial);
+  sidewalkMesh.name = "Offset pedestrian sidewalks from county streets";
+  sidewalkMesh.receiveShadow = true; scene.add(sidewalkMesh);
+
+  const crossingData = { positions: [], indices: [] };
+  const usedCrossings = [];
+  let intersections = 0;
+  for (let first = 0; first < paths.length && intersections < 24; first++) {
+    const aPath = paths[first];
+    for (let second = first + 1; second < paths.length && intersections < 24; second++) {
+      const bPath = paths[second];
+      let found = null;
+      for (let a = 1; a < aPath.points.length && !found; a++) {
+        for (let b = 1; b < bPath.points.length && !found; b++) {
+          found = intersectStreetSegments(
+            aPath.points[a - 1], aPath.points[a],
+            bPath.points[b - 1], bPath.points[b]
+          );
+        }
+      }
+      if (!found) continue;
+      if (usedCrossings.some((point) => Math.hypot(point.x - found.x, point.z - found.z) < 8)) continue;
+      const angleDot = Math.abs(found.tangentA.x * found.tangentB.x + found.tangentA.z * found.tangentB.z);
+      if (angleDot > 0.72) continue;
+      usedCrossings.push(found);
+      appendCrosswalkStripes(crossingData, found, found.tangentA, aPath.halfWidth);
+      appendCrosswalkStripes(crossingData, found, found.tangentB, bPath.halfWidth);
+      intersections++;
+    }
+  }
+  if (crossingData.positions.length) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(crossingData.positions, 3));
+    geometry.setIndex(crossingData.indices); geometry.computeVertexNormals();
+    const crossings = new THREE.Mesh(geometry, lineMaterial);
+    crossings.name = "Pedestrian zebra crossings at South Beach street junctions";
+    scene.add(crossings);
+  }
+
+  const treePlacements = [];
+  let lampCount = 0, signCount = 0;
+  for (const path of paths) {
+    if (path.length < 58) continue;
+    const isMajor = /(OCEAN|COLLINS|WASHINGTON|ALTON)/.test(path.name);
+    const step = isMajor ? 74 : 112;
+    for (let distance = 26, index = 0; distance < path.length - 12; distance += step, index++) {
+      const sample = pointAlongStreet(path.points, distance);
+      if (!sample) continue;
+      const side = index % 2 === 0 ? 1 : -1;
+      const normal = { x: -sample.tangent.z, z: sample.tangent.x };
+      const offset = path.halfWidth + 2.2;
+      const x = sample.x + normal.x * offset * side;
+      const z = sample.z + normal.z * offset * side;
+      if (isMajor && lampCount < 18) {
+        addStaticStreetLamp(scene, x, z, Math.atan2(-sample.tangent.z, sample.tangent.x));
+        lampCount++;
+      }
+      if (isMajor && signCount < 8 && index === 0) {
+        addStreetNameSign(scene, x + normal.x * 1.1, z + normal.z * 1.1, path.name);
+        signCount++;
+      }
+      if (treePlacements.length < 48 && index % 2 === 0 && !isMajor) {
+        treePlacements.push({ x, z, yaw: Math.atan2(normal.x, normal.z), scale: 0.72 + (index % 3) * 0.08 });
+      }
+    }
+  }
+  console.info("[Miami streets] " + paths.length + " centerline segments, " +
+    intersections + " junction crossings, " + lampCount + " lamps and " +
+    treePlacements.length + " tree placements.");
+  return { count: paths.length, intersections, treePlacements };
+}
+
+function addBeachTower(scene, x, z, number) {
+  const tower = new THREE.Group();
+  const timber = new THREE.MeshStandardMaterial({ color: number % 2 ? 0xf0dfb6 : 0xe3b4a0, roughness: 0.78 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xf2e9d9, roughness: 0.8 });
+  const blue = new THREE.MeshStandardMaterial({ color: 0x397c83, roughness: 0.62 });
+  const roof = new THREE.MeshStandardMaterial({ color: 0xc45b4e, roughness: 0.68 });
+  const beam = (w, h, d, px, py, pz, material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(px, py, pz); mesh.castShadow = true; mesh.receiveShadow = true;
+    tower.add(mesh); return mesh;
+  };
+  for (const px of [-0.95, 0.95]) for (const pz of [-0.85, 0.85]) beam(0.12, 2.15, 0.12, px, 1.08, pz, white);
+  beam(2.25, 0.16, 2.05, 0, 2.15, 0, timber);
+  beam(1.8, 0.85, 0.13, 0, 2.72, -0.84, blue);
+  beam(1.8, 0.85, 0.13, 0, 2.72, 0.84, blue);
+  beam(0.13, 0.85, 1.55, -0.9, 2.72, 0, white);
+  beam(0.13, 0.85, 1.55, 0.9, 2.72, 0, white);
+  beam(2.55, 0.13, 2.3, 0, 3.2, 0, white);
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.75, 0.8, 4),
+    roof);
+  canopy.position.set(0, 3.65, 0); canopy.rotation.y = Math.PI / 4;
+  canopy.castShadow = true; tower.add(canopy);
+  for (const side of [-1, 1]) {
+    const ladderRail = beam(0.07, 1.65, 0.07, side * 0.43, 0.83, 1.04, white);
+    ladderRail.rotation.x = -0.16;
+  }
+  for (let rung = 0; rung < 5; rung++) beam(0.9, 0.055, 0.07, 0, 0.28 + rung * 0.32, 1.02, timber);
+  const label = document.createElement("canvas");
+  label.width = 256; label.height = 96;
+  const context = label.getContext("2d");
+  context.fillStyle = "#1d5e66"; context.fillRect(0, 0, 256, 96);
+  context.fillStyle = "#fff4df"; context.font = "bold 38px Arial";
+  context.textAlign = "center"; context.textBaseline = "middle";
+  context.fillText("LIFEGUARD " + String(number).padStart(2, "0"), 128, 48);
+  const labelTexture = new THREE.CanvasTexture(label); labelTexture.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.46),
+    new THREE.MeshBasicMaterial({ map: labelTexture, side: THREE.DoubleSide }));
+  sign.position.set(0, 2.55, 0.92); tower.add(sign);
+  tower.position.set(x, 0, z); scene.add(tower);
+}
+
+function addBeachFurniture(scene) {
+  const poleMaterial = new THREE.MeshStandardMaterial({ color: 0xe7ddc8, roughness: 0.8 });
+  const chairMaterial = new THREE.MeshStandardMaterial({ color: 0xd8dfd8, roughness: 0.74 });
+  const umbrellaColors = [0xe8d1ae, 0x327b7a, 0xc96e5e, 0xf0e8d5];
+  for (let index = 0; index < 14; index++) {
+    const x = 47 + (index % 4) * 10.2 + (index % 2) * 1.5;
+    const z = -138 + Math.floor(index / 4) * 78 + (index % 3) * 8;
+    const group = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.05, 7), poleMaterial);
+    pole.position.y = 1.03; group.add(pole);
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.65, 0.48, 10), new THREE.MeshStandardMaterial({
+      color: umbrellaColors[index % umbrellaColors.length], roughness: 0.76, side: THREE.DoubleSide
+    }));
+    canopy.position.y = 2.02; group.add(canopy);
+    for (let chair = 0; chair < 2; chair++) {
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 1.72), chairMaterial);
+      bed.position.set((chair - 0.5) * 1.85, 0.25, 1.52); bed.rotation.x = -0.08;
+      bed.castShadow = true; group.add(bed);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.8), chairMaterial);
+      back.position.set((chair - 0.5) * 1.85, 0.55, 2.1); back.rotation.x = -0.36;
+      group.add(back);
+    }
+    group.position.set(x, 0, z); group.rotation.y = (index % 3) * 0.18; scene.add(group);
+  }
+  addBeachTower(scene, 79, -93, 3);
+  addBeachTower(scene, 79, 105, 4);
+}
+
+function addBeachDistrict(scene, concreteMaterial) {
+  const boardwalk = new THREE.Mesh(new THREE.PlaneGeometry(7, 390), concreteMaterial);
+  boardwalk.rotation.x = -Math.PI / 2;
+  boardwalk.position.set(31, 0.026, 0); boardwalk.receiveShadow = true; scene.add(boardwalk);
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(74, 390),
+    new THREE.MeshStandardMaterial({ color: 0xc6b58f, roughness: 0.98 }));
+  sand.rotation.x = -Math.PI / 2;
+  sand.position.set(66, -0.105, 0); sand.receiveShadow = true; scene.add(sand);
+
+  const foamPoints = [];
+  for (let index = 0; index <= 48; index++) {
+    const z = -188 + index * 7.8;
+    foamPoints.push({ x: 103 + Math.sin(z * 0.055) * 1.4, z });
+  }
+  const foamGeometry = makeRibbonGeometry(buildStreetRibbon(foamPoints, 0.28, -0.083));
+  if (foamGeometry) {
+    const foam = new THREE.Mesh(foamGeometry, new THREE.MeshBasicMaterial({
+      color: 0xc9e0d8, transparent: true, opacity: 0.34, depthWrite: false
+    }));
+    foam.name = "Soft Atlantic shore foam"; scene.add(foam);
+  }
+
+  const waterGeometry = new THREE.PlaneGeometry(540, 410, 70, 52);
+  const waterPositions = waterGeometry.attributes.position.array.slice();
+  let lastWaveUpdate = -1;
+  const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({
+    color: 0x164455, roughness: 0.2, metalness: 0.035,
+    clearcoat: 0.95, clearcoatRoughness: 0.12,
+    transparent: true, opacity: 0.94
+  }));
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(370, -0.15, 0);
+  water.receiveShadow = true; scene.add(water);
+
+  addBeachFurniture(scene);
+  return {
+    update(elapsed) {
+      if (elapsed - lastWaveUpdate < 1 / 24) return;
+      lastWaveUpdate = elapsed;
+      const position = waterGeometry.attributes.position;
+      const source = waterPositions;
+      for (let index = 0; index < position.count; index++) {
+        const x = source[index * 3], y = source[index * 3 + 1];
+        position.array[index * 3 + 2] = 0.055 * Math.sin(x * 0.08 + elapsed * 0.7) +
+          0.026 * Math.sin(y * 0.13 - elapsed * 0.48);
+      }
+      position.needsUpdate = true;
+      waterGeometry.computeVertexNormals();
+    }
+  };
+}
+
 export async function createWorld(scene, physics, onStatus) {
   onStatus("South Beach street grid and PBR surfaces…");
   const asphalt = loadPbr("asphalt", 14, 9);
@@ -813,34 +1170,52 @@ export async function createWorld(scene, physics, onStatus) {
     map: concrete.color, normalMap: concrete.normal, roughnessMap: concrete.roughness,
     aoMap: concrete.ao, roughness: 0.86, metalness: 0.0, color: 0xb1ada3
   });
-  const roadGeometry = new THREE.PlaneGeometry(210, 19);
+  const fallbackStreetGroup = new THREE.Group();
+  fallbackStreetGroup.name = "Hand-authored street fallback — hidden when county centerlines load";
+  scene.add(fallbackStreetGroup);
+  const roadGeometry = new THREE.PlaneGeometry(480, 20);
   roadGeometry.setAttribute("uv2", roadGeometry.attributes.uv.clone());
   const road = new THREE.Mesh(roadGeometry, asphaltMaterial);
-  road.rotation.x = -Math.PI / 2; road.position.y = 0.005; road.receiveShadow = true; scene.add(road);
-  const sidewalkGeometry = new THREE.PlaneGeometry(210, 8);
+  road.rotation.x = -Math.PI / 2; road.position.y = 0.005; road.receiveShadow = true;
+  fallbackStreetGroup.add(road);
+  const sidewalkGeometry = new THREE.PlaneGeometry(480, 8);
   sidewalkGeometry.setAttribute("uv2", sidewalkGeometry.attributes.uv.clone());
   const sidewalkNorth = new THREE.Mesh(sidewalkGeometry, concreteMaterial);
   sidewalkNorth.rotation.x = -Math.PI / 2; sidewalkNorth.position.set(0, 0.02, -13.5);
-  sidewalkNorth.receiveShadow = true; scene.add(sidewalkNorth);
-  const sidewalkSouth = sidewalkNorth.clone(); sidewalkSouth.position.z = 13.5; scene.add(sidewalkSouth);
-  addGround(physics, 220, 100, 0);
+  sidewalkNorth.receiveShadow = true; fallbackStreetGroup.add(sidewalkNorth);
+  const sidewalkSouth = sidewalkNorth.clone(); sidewalkSouth.position.z = 13.5;
+  fallbackStreetGroup.add(sidewalkSouth);
+  addGround(physics, 368, 380, 0, -78, 0);
+  // Stop cars and the first-person capsule at the Atlantic waterline instead of walking on the sea plane.
+  addStaticBuildingBox(physics, 106, 0, 2, 390, 10);
 
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xaaa79f, roughness: 0.9 });
-  for (const z of [-9.65, 9.65]) {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(210, 0.24, 0.32), curbMat);
-    curb.position.set(0, 0.12, z); curb.castShadow = true; curb.receiveShadow = true; scene.add(curb);
-    for (let x = -100; x < 100; x += 2.2) {
+  for (const z of [-10.15, 10.15]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(480, 0.24, 0.32), curbMat);
+    curb.position.set(0, 0.12, z); curb.castShadow = true; curb.receiveShadow = true;
+    fallbackStreetGroup.add(curb);
+    for (let x = -238; x < 240; x += 2.2) {
       const joint = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 7.2),
         new THREE.MeshStandardMaterial({ color: 0x797c78, roughness: 1 }));
-      joint.position.set(x, 0.035, z < 0 ? -13.5 : 13.5); scene.add(joint);
+      joint.position.set(x, 0.035, z < 0 ? -13.5 : 13.5);
+      fallbackStreetGroup.add(joint);
     }
   }
   const lineMat = new THREE.MeshStandardMaterial({ color: 0xd9d1b6, roughness: 0.85 });
-  for (let x = -98; x < 100; x += 8) addRoadMark(scene, x, 0, 3.4, 0.12, lineMat);
+  for (let x = -238; x < 240; x += 8) addRoadMark(fallbackStreetGroup, x, 0, 3.4, 0.12, lineMat);
   const yellow = new THREE.MeshStandardMaterial({ color: 0xd9ad49, roughness: 0.82 });
-  addRoadMark(scene, 0, -0.18, 210, 0.07, yellow);
-  addRoadMark(scene, 0, 0.18, 210, 0.07, yellow);
-  for (let i = 0; i < 8; i++) addRoadMark(scene, 86 + i * 1.1, -9.3, 0.72, 2.2, lineMat);
+  addRoadMark(fallbackStreetGroup, 0, -0.18, 480, 0.07, yellow);
+  addRoadMark(fallbackStreetGroup, 0, 0.18, 480, 0.07, yellow);
+
+  let streetNetwork = null;
+  try {
+    onStatus("Loading Miami-Dade street centerlines and building walkable sidewalks…");
+    streetNetwork = await addMiamiStreetNetwork(scene, asphaltMaterial, concreteMaterial, onStatus);
+    fallbackStreetGroup.visible = false;
+  } catch (error) {
+    console.warn("[Miami-Dade streets]", error);
+    onStatus("County street data unavailable; retaining the expanded local street fallback…");
+  }
 
   let buildingsLoaded = 0;
   let buildingSource = "art-deco-fallback";
@@ -897,19 +1272,17 @@ export async function createWorld(scene, physics, onStatus) {
     palmPositions.push({ x, z: -17.4, yaw: Math.PI });
     palmPositions.push({ x: x + 8, z: 17.4, yaw: 0, scale: 0.92 });
   }
+  if (streetNetwork?.treePlacements?.length) {
+    palmPositions.push(...streetNetwork.treePlacements);
+  }
   let palmInstances = [];
   try { palmInstances = await addInstancedPalms(scene, palmPositions); }
   catch (error) { console.warn("[palm asset]", error); }
   const lamps = [];
   addStreetFurniture(scene, lamps);
 
-  const beach = new THREE.Mesh(new THREE.PlaneGeometry(58, 132),
-    new THREE.MeshStandardMaterial({ color: 0xc8b993, roughness: 0.98 }));
-  beach.rotation.x = -Math.PI / 2; beach.position.set(63, -0.11, 0);
-  beach.receiveShadow = true; scene.add(beach);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(130, 150),
-    new THREE.MeshPhysicalMaterial({ color: 0x163c4a, roughness: 0.24, metalness: 0.08, clearcoat: 0.62, clearcoatRoughness: 0.12 }));
-  sea.rotation.x = -Math.PI / 2; sea.position.set(155, -0.14, 0); scene.add(sea);
+  onStatus("Building the expanded Miami Beach promenade, lifeguard towers and Atlantic shore…");
+  const beachDistrict = addBeachDistrict(scene, concreteMaterial);
 
   onStatus("Vehicle and evidence objects…");
   let vehicle = null, vehicleMesh = null;
@@ -926,7 +1299,7 @@ export async function createWorld(scene, physics, onStatus) {
   const traffic = [];
   if (vehicleMesh) for (let i = 0; i < 2; i++) {
     const car = vehicleMesh.clone(true);
-    car.position.set(-75 + i * 82, 0, i === 0 ? -5.2 : 5.2);
+    car.position.set(-75 + i * 82, 0, i === 0 ? -2.35 : 2.35);
     car.rotation.y = i === 0 ? 0 : Math.PI;
     scene.add(car);
     traffic.push({ mesh: car, x: car.position.x, z: car.position.z, dir: i === 0 ? 1 : -1, phase: i * 0.45 });
@@ -940,12 +1313,15 @@ export async function createWorld(scene, physics, onStatus) {
   ]);
   return {
     playerSpawn: { x: -14, z: 7.5 }, vehicle, traffic, interactables, lamps, buildingsLoaded, buildingSource,
+    streetCount: streetNetwork?.count || 0,
+    streetIntersections: streetNetwork?.intersections || 0,
     palmsLoaded: palmInstances.length > 0,
     update(dt, elapsed, activeEvidenceIndex = -1) {
+      beachDistrict.update(elapsed);
       for (const car of traffic) {
         car.x += car.dir * (2.4 + Math.sin(elapsed * 0.35 + car.phase) * 0.4) * dt;
-        if (car.x > 105) car.x = -105;
-        if (car.x < -105) car.x = 105;
+        if (car.x > 235) car.x = -235;
+        if (car.x < -235) car.x = 235;
         car.mesh.position.x = car.x;
       }
       for (const item of interactables) {

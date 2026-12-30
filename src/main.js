@@ -23,17 +23,17 @@ renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x07121c);
-scene.fog = new THREE.FogExp2(0x101b27, 0.006);
-const camera = new THREE.PerspectiveCamera(79, window.innerWidth / window.innerHeight, 0.08, 420);
+scene.fog = new THREE.FogExp2(0x101b27, 0.0026);
+const camera = new THREE.PerspectiveCamera(79, window.innerWidth / window.innerHeight, 0.08, 1000);
 camera.rotation.order = "YXZ";
 const fill = new THREE.HemisphereLight(0x9fb9bf, 0x1d2423, 0.13);
 scene.add(fill);
 const sun = new THREE.DirectionalLight(0xffd9ae, 0.42);
 sun.position.set(-65, 95, 48); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -115; sun.shadow.camera.right = 115;
-sun.shadow.camera.top = 100; sun.shadow.camera.bottom = -100;
-sun.shadow.camera.near = 1; sun.shadow.camera.far = 230;
+sun.shadow.camera.left = -250; sun.shadow.camera.right = 250;
+sun.shadow.camera.top = 185; sun.shadow.camera.bottom = -185;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 520;
 sun.shadow.bias = -0.00018; scene.add(sun);
 const pipeline = createRenderPipeline(renderer, scene, camera);
 const rain = createRain(scene);
@@ -346,7 +346,7 @@ function setRain(enabled) {
   rainEnabled = enabled; rain.setEnabled(enabled);
   $("weather-label").textContent = enabled ? "TROPICAL RAIN" : "CLEAR";
   $("weather-btn").textContent = enabled ? "CLEAR WEATHER" : "RAIN";
-  scene.fog.density = isDay ? 0.0028 : enabled ? 0.009 : 0.006;
+  scene.fog.density = isDay ? (enabled ? 0.0028 : 0.0015) : enabled ? 0.0038 : 0.0026;
   pipeline.setBloom(enabled ? 0.52 : 0.45);
   showToast(enabled ? "TROPICAL SHOWER MOVING IN" : "RAIN FRONT HAS PASSED");
 }
@@ -354,7 +354,7 @@ function setDay(enabled) {
   isDay = enabled;
   setNightEnvironment(scene, sun, fill, world.lamps, enabled);
   $("clock").textContent = enabled ? "14:20" : "22:48";
-  if (rainEnabled) scene.fog.density = enabled ? 0.005 : 0.009;
+  if (rainEnabled) scene.fog.density = enabled ? 0.0028 : 0.0038;
 }
 function onKeyDown(event) {
   const key = event.key.toLowerCase();
@@ -416,13 +416,19 @@ async function initialize() {
     world.interactables.forEach((item) => {
       if (collected[item.index]) { item.collected = true; item.group.visible = false; }
     });
-    $("world-status").textContent = world.buildingSource.includes("lod2")
-      ? "SOUTH BEACH · COUNTY LOD2 3D"
+    const buildingLabel = world.buildingSource.includes("lod2")
+      ? "COUNTY LOD2 3D"
       : world.buildingSource === "miami-dade-2018-footprints"
-        ? "SOUTH BEACH · MIAMI-DADE 2024 GIS"
-        : "SOUTH BEACH · ART DECO FALLBACK";
+        ? "MIAMI-DADE GIS"
+        : "ART DECO FALLBACK";
+    const streetLabel = world.streetCount
+      ? world.streetCount + " COUNTY STREETS"
+      : "LOCAL STREET FALLBACK";
+    $("world-status").textContent = "SOUTH BEACH · " + buildingLabel + " · " + streetLabel;
     $("loading").classList.add("hidden");
-    showToast(world.buildingsLoaded + (world.buildingSource.includes("lod2") ? " COUNTY LOD2 BUILDINGS" : world.buildingSource === "miami-dade-2018-footprints" ? " 2018 MIAMI GIS GAP-FILL" : " ART DECO MODELS") + " · " + (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));
+    showToast(world.buildingsLoaded + " BUILDINGS · " + streetLabel + " · " +
+      world.streetIntersections + " CROSSINGS · " +
+      (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));
     requestAnimationFrame(loop);
   } catch (error) {
     console.error("MIAMI startup failed:", error);

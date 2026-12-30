@@ -35,6 +35,8 @@ jobs:
 
       - name: Validate downloaded Miami building data
         run: node scripts/validate-miami-lod2.mjs
+      - name: Validate expanded Miami street network
+        run: node scripts/validate-miami-streets.mjs
 
       - name: Prepare GitHub Pages site
         run: |
