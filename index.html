@@ -81,19 +81,23 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const HOME={lon:-80.1300,lat:25.7820};
+const FIRST_PERSON_EYE_HEIGHT=1.72;
+const MIAMI_BEACH_BOUNDS={west:-80.1681,east:-80.1194,south:25.7618,north:25.8726};
+const MIAMI_I3S_LAYER_URL='https://services8.arcgis.com/aN6VbhGm9QnG1H62/arcgis/rest/services/City_of_Miami_Beach_Sea_Level_Rise_Freideriki_WSL1/SceneServer/layers/0';
+const MIAMI_TERRAIN_URL='https://elevation3d.arcgis.com/arcgis/rest/services/WorldElevation3D/Terrain3D/ImageServer';
 const missions=[
  {title:'Son görüldüğü yer',lon:-80.1307,lat:25.7806,desc:'Lummus Park yakınında sahil yürüyüş yolunun kenarı. İlk kanıt burada.',hint:'Kumların yanında bırakılmış küçük bir fotoğraf.'},
  {title:'Soluk fotoğraf',lon:-80.1287,lat:25.7843,desc:'Collins Avenue üzerinde ikinci iz. İlk kanıttan sonra açılır.',hint:'Fotoğrafın arkasına yazılmış bir oda numarası.'},
  {title:'Gece bağlantısı',lon:-80.1324,lat:25.7860,desc:'Ocean Drive kuzey ucuna yakın son buluşma noktası.',hint:'Son görüşmenin kaydı.'}
 ];
-const state={ready:false,started:false,walking:false,weather:false,day:false,active:0,collected:new Set(),lon:HOME.lon,lat:HOME.lat,heading:0,pitch:-0.04,keys:new Set(),lastFrame:performance.now(),fps:0,frames:0,lastFps:performance.now(),lastMove:performance.now()};
-let viewer,missionEntities=[];
+const state={ready:false,started:false,walking:false,weather:false,day:false,active:0,collected:new Set(),lon:HOME.lon,lat:HOME.lat,groundHeight:0,heading:0,pitch:-0.035,keys:new Set(),lastFrame:performance.now(),fps:0,frames:0,lastFps:performance.now(),lastMove:performance.now(),groundSampleAt:0};
+let viewer,missionEntities=[],buildingLayer=null,terrainReady=false,groundSampleBusy=false,walkBob=0;
 function toast(s){const t=$('toast');t.textContent=s;t.classList.add('show');clearTimeout(toast._timer);toast._timer=setTimeout(()=>t.classList.remove('show'),2600)}
 function setStatus(s){$('loadmsg').textContent=s}
 function updateHud(){
  $('coords').innerHTML=state.lat.toFixed(5)+'° N<br>'+Math.abs(state.lon).toFixed(5)+'° W';
  $('evidence').textContent=state.collected.size+' / 3';
- $('speedLabel').textContent=(state.keys.size? (state.keys.has('Shift')?18:5):0)+' km/h';
+ $('speedLabel').textContent=(state.keys.size? (state.keys.has('shift')?18:5):0)+' km/h';
  $('modepill').textContent=state.walking?'ON FOOT':'EXPLORATION';
  $('weatherLabel').textContent=state.weather?'YAĞMURLU':'AÇIK';
  document.querySelectorAll('.mission').forEach((el,i)=>{el.classList.toggle('active',i===state.active);el.querySelector('.tag').textContent=state.collected.has(i)?'TAMAMLANDI':(i===0||state.collected.has(i-1)?'ANA GÖREV':'KİLİTLİ')});
@@ -117,53 +121,118 @@ function addMissionMarkers(){
 }
 function setWalking(on){
  state.walking=on;
- if(on){$('walkBtn').textContent='KEŞİF MODUNA DÖN';$('crosshair').style.display='block';$('walkhint').style.display='block';viewer.scene.screenSpaceCameraController.enableInputs=false;cameraAtPlayer();viewer.canvas.requestPointerLock?.();toast('YÜRÜME MODU · WASD ile hareket et')}
- else{$('walkBtn').textContent='YÜRÜME MODUNU BAŞLAT';$('crosshair').style.display='none';$('walkhint').style.display='none';document.exitPointerLock?.();viewer.scene.screenSpaceCameraController.enableInputs=true;viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(state.lon,state.lat,420),orientation:{heading:state.heading,pitch:Cesium.Math.toRadians(-38),roll:0},duration:.8})}
+ if(on){
+  $('walkBtn').textContent='KEŞİF MODUNA DÖN';$('crosshair').style.display='block';$('walkhint').style.display='block';
+  viewer.scene.screenSpaceCameraController.enableInputs=false;
+  viewer.camera.frustum.near=0.08;
+  if(viewer.camera.frustum.fov!==undefined)viewer.camera.frustum.fov=Cesium.Math.toRadians(86);
+  cameraAtPlayer();viewer.canvas.requestPointerLock?.();
+  sampleGroundHeight(true);
+  toast('BİRİNCİ ŞAHIS · GÖZ HİZASI · WASD / MOUSE');
+ } else {
+  $('walkBtn').textContent='BİRİNCİ ŞAHIS MODUNA DÖN';$('crosshair').style.display='none';$('walkhint').style.display='none';document.exitPointerLock?.();
+  viewer.scene.screenSpaceCameraController.enableInputs=true;
+  viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(state.lon,state.lat,state.groundHeight+230),orientation:{heading:state.heading,pitch:Cesium.Math.toRadians(-38),roll:0},duration:.8});
+ }
  updateHud();
 }
 function cameraAtPlayer(){
- const pos=Cesium.Cartesian3.fromDegrees(state.lon,state.lat,2.0);
+ // Eye position is kept above actual elevation terrain, not on a flat map image.
+ const bob=state.walking&&walkBob>0?Math.sin(walkBob*10)*.035:0;
+ const pos=Cesium.Cartesian3.fromDegrees(state.lon,state.lat,state.groundHeight+FIRST_PERSON_EYE_HEIGHT+bob);
  viewer.camera.setView({destination:pos,orientation:{heading:state.heading,pitch:state.pitch,roll:0}});
+}
+async function sampleGroundHeight(force=false){
+ if(!viewer||groundSampleBusy)return;
+ const now=performance.now();
+ if(!force&&now-state.groundSampleAt<650)return;
+ groundSampleAt=now;groundSampleBusy=true;
+ try{
+  const p=Cesium.Cartographic.fromDegrees(state.lon,state.lat);
+  const sampled=await Cesium.sampleTerrainMostDetailed(viewer.terrainProvider,[p]);
+  if(sampled[0]&&Number.isFinite(sampled[0].height)){
+   state.groundHeight=sampled[0].height;
+   if(state.walking)cameraAtPlayer();
+  }
+ }catch(e){/* The player remains on the last valid terrain sample. */}
+ finally{groundSampleBusy=false;}
+}
+function hasNearWall(){
+ if(!viewer.scene.pickPositionSupported)return false;
+ const center=new Cesium.Cartesian2(viewer.canvas.clientWidth*.5,viewer.canvas.clientHeight*.5);
+ const hit=viewer.scene.pickPosition(center);
+ if(!Cesium.defined(hit))return false;
+ const cameraPos=viewer.camera.positionWC;
+ const distance=Cesium.Cartesian3.distance(cameraPos,hit);
+ return distance>0.15&&distance<1.55;
 }
 function movePlayer(dt){
  if(!state.walking)return;
  let forward=0,right=0;
- if(state.keys.has('w')||state.keys.has('ArrowUp'))forward++;
- if(state.keys.has('s')||state.keys.has('ArrowDown'))forward--;
- if(state.keys.has('d')||state.keys.has('ArrowRight'))right++;
- if(state.keys.has('a')||state.keys.has('ArrowLeft'))right--;
- if(!forward&&!right)return;
- const speed=(state.keys.has('Shift')?5.5:1.65)*dt;
+ if(state.keys.has('w')||state.keys.has('arrowup'))forward++;
+ if(state.keys.has('s')||state.keys.has('arrowdown'))forward--;
+ if(state.keys.has('d')||state.keys.has('arrowright'))right++;
+ if(state.keys.has('a')||state.keys.has('arrowleft'))right--;
+ if(!forward&&!right){walkBob=Math.max(0,walkBob-dt*5);return;}
+ const magnitude=Math.hypot(forward,right)||1;
+ forward/=magnitude;right/=magnitude;
+ const sprint=state.keys.has('shift');
+ const speed=(sprint?5.0:1.65)*dt;
  const f=forward*speed,r=right*speed;
  const north=f*Math.cos(state.heading)-r*Math.sin(state.heading);
  const east=f*Math.sin(state.heading)+r*Math.cos(state.heading);
- state.lat+=north/111320;
- state.lon+=east/(111320*Math.max(.1,Math.cos(state.lat*Math.PI/180)));
- cameraAtPlayer();
+ const nextLat=state.lat+north/111320;
+ const nextLon=state.lon+east/(111320*Math.max(.1,Math.cos(state.lat*Math.PI/180)));
+ if(nextLon<MIAMI_BEACH_BOUNDS.west||nextLon>MIAMI_BEACH_BOUNDS.east||nextLat<MIAMI_BEACH_BOUNDS.south||nextLat>MIAMI_BEACH_BOUNDS.north){
+  toast('Şimdilik Miami Beach 3B veri alanının dışına çıkamazsın.');return;
+ }
+ // A short depth-buffer probe prevents walking directly into a wall when the I3S mesh is visible.
+ if(forward>0&&hasNearWall()){toast('ÖNÜNDE BİR YAPI VAR');return;}
+ state.lat=nextLat;state.lon=nextLon;walkBob+=dt*(sprint?12:8);
+ cameraAtPlayer();sampleGroundHeight(false);
  const m=missions[state.active];
- if(distanceMeters(state,m)<38){collectEvidence(state.active)}
+ if(distanceMeters(state,m)<12){collectEvidence(state.active)}
 }
 async function init(){
  try{
   if(!window.Cesium)throw new Error('CesiumJS yüklenemedi. CDN bağlantısını kontrol et.');
   viewer=new Cesium.Viewer('scene',{animation:false,timeline:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,terrainProvider:new Cesium.EllipsoidTerrainProvider(),imageryProvider:false,requestRenderMode:false,maximumRenderTimeChange:Infinity,scene3DOnly:true,shouldAnimate:true,contextOptions:{webgl:{alpha:false,antialias:true}}});
   viewer.imageryLayers.addImageryProvider(await Cesium.ArcGisMapServerImageryProvider.fromUrl('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer'));
-  setStatus('Miami Beach 3B bina katmanı yükleniyor…');
-  const i3sUrl='https://services8.arcgis.com/aN6VbhGm9QnG1H62/arcgis/rest/services/City_of_Miami_Beach_Sea_Level_Rise_Freideriki_WSL1/SceneServer';
+  setStatus('Miami Beach gerçek 3B bina katmanı ve uydu görüntüsü yükleniyor…');
   try{
-   const buildings=await Cesium.I3SDataProvider.fromUrl(i3sUrl);
-   viewer.scene.primitives.add(buildings);
-   $('maplegend').textContent='MIAMI BEACH · REAL 3D BUILDINGS · LIVE SCENE LAYER';
-  }catch(e){console.warn('3D building layer unavailable; satellite base remains active.',e);toast('3B bina servisi şu an yanıt vermedi; uydu haritasıyla devam ediliyor.')}
+   setStatus('Gerçek 3B Miami Beach bina katmanı bağlanıyor…');
+   buildingLayer=await Cesium.I3SDataProvider.fromUrl(MIAMI_I3S_LAYER_URL);
+   buildingLayer.show=true;
+   viewer.scene.primitives.add(buildingLayer);
+   $('maplegend').textContent='MIAMI BEACH · I3S LOD2 3D BUILDINGS · LIVE';
+   setStatus('3B bina geometrisi bağlı · arazi yüksekliği yükleniyor…');
+  }catch(e){
+   console.error('Miami I3S layer failed:',e);
+   $('maplegend').textContent='3D BUILDINGS UNAVAILABLE · CHECK CONNECTION';
+   toast('3B bina katmanı yüklenemedi: '+e.message);
+  }
+  try{
+   const terrain=await Cesium.ArcGISTiledElevationTerrainProvider.fromUrl(MIAMI_TERRAIN_URL);
+   viewer.terrainProvider=terrain;terrainReady=true;
+   setStatus('Miami gerçek arazi yüksekliği ve 3B binalar hazır.');
+   await sampleGroundHeight(true);
+  }catch(e){
+   console.warn('Terrain service unavailable; using ellipsoid fallback.',e);
+   viewer.terrainProvider=new Cesium.EllipsoidTerrainProvider();
+   state.groundHeight=0;
+   setStatus('3B binalar hazır · arazi yüksekliği için düz fallback kullanılıyor.');
+  }
   viewer.scene.globe.enableLighting=true;
-  viewer.scene.globe.maximumScreenSpaceError=2.2;
-  viewer.scene.globe.depthTestAgainstTerrain=false;
+  viewer.scene.globe.maximumScreenSpaceError=1.35;
+  viewer.scene.globe.depthTestAgainstTerrain=true;
+  viewer.scene.globe.show=true;
   viewer.scene.fog.enabled=true;viewer.scene.fog.density=0.00012;
   viewer.scene.postProcessStages.fxaa.enabled=true;
-  viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(HOME.lon,HOME.lat,1650),orientation:{heading:Cesium.Math.toRadians(8),pitch:Cesium.Math.toRadians(-34),roll:0}});
+  viewer.camera.setView({destination:Cesium.Cartesian3.fromDegrees(HOME.lon,HOME.lat,980),orientation:{heading:Cesium.Math.toRadians(8),pitch:Cesium.Math.toRadians(-28),roll:0}});
+  viewer.camera.frustum.near=0.08;
   addMissionMarkers();
   state.ready=true;$('loading').classList.add('done');
-  $('startBtn').addEventListener('click',()=>{$('startscreen').classList.add('hidden');state.started=true;focusMission();toast('VARDİYA BAŞLADI · OCEAN DRIVE')});
+  $('startBtn').addEventListener('click',()=>{$('startscreen').classList.add('hidden');state.started=true;setWalking(true);toast('VARDİYA BAŞLADI · BİRİNCİ ŞAHIS · OCEAN DRIVE')});
   $('walkBtn').addEventListener('click',()=>setWalking(!state.walking));
   $('focusBtn').addEventListener('click',focusMission);
   $('overviewBtn').addEventListener('click',()=>{setWalking(false);viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(HOME.lon,HOME.lat,1900),orientation:{heading:Cesium.Math.toRadians(5),pitch:Cesium.Math.toRadians(-55),roll:0},duration:2})});
@@ -178,12 +247,12 @@ async function init(){
 document.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){state.keys.add(k);if(state.walking)e.preventDefault()}
- if(k==='e'&&state.walking){collectEvidence(state.active)}
+ if(k==='e'&&state.walking){if(distanceMeters(state,missions[state.active])<12)collectEvidence(state.active);else toast('KANIT NOKTASINA YAKLAŞMALISIN')}
  if(k==='escape'){state.keys.clear()}
 });
 document.addEventListener('keyup',e=>state.keys.delete(e.key.toLowerCase()));
 document.addEventListener('mousemove',e=>{if(state.walking&&document.pointerLockElement){state.heading-=e.movementX*.0022;state.pitch=Math.max(-.55,Math.min(.45,state.pitch-e.movementY*.0018));cameraAtPlayer()}});
-document.addEventListener('pointerlockchange',()=>{if(state.walking&&!document.pointerLockElement){$('walkhint').textContent='FAREYİ YAKALAMAK İÇİN OYUN ALANINA TIKLA · ESC ÇIK'}else{$('walkhint').textContent='WASD HAREKET · E İNCELE · ESC ÇIK'}});
+document.addEventListener('pointerlockchange',()=>{if(state.walking&&!document.pointerLockElement){$('walkhint').textContent='FAREYİ YAKALAMAK İÇİN OYUN ALANINA TIKLA · ESC ÇIK'}else{$('walkhint').textContent='WASD HAREKET · SHIFT KOŞ · E İNCELE · ESC ÇIK'}});
 let previous=performance.now();
 function tick(now){
  const dt=Math.min(.05,(now-previous)/1000);previous=now;
