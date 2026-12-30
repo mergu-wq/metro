@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { inflateRawSync } from "node:zlib";
+import { fetchWithRetry } from "./lib/fetch-retry.mjs";
 
 const root = process.cwd();
 const modelDir = path.join(root, "assets", "models");
@@ -17,8 +18,16 @@ const models = [
   ["walking-pedestrian-man.glb", "https://mint.gg/free-3d-models/download/walking-pedestrian-man.glb"]
 ];
 
-async function fetchBinary(url) {
-  const response = await fetch(url, { redirect: "follow", headers: { "user-agent": "MIAMI-Metro-AssetBuilder/1.0" } });
+async function fetchBinary(url, label = "3D/PBR asset") {
+  const response = await fetchWithRetry(url, {
+    redirect: "follow",
+    headers: { "user-agent": "MIAMI-Metro-AssetBuilder/1.0" }
+  }, {
+    attempts: 4,
+    timeoutMs: 45000,
+    baseDelayMs: 1200,
+    label: "Miami asset " + label
+  });
   if (!response.ok) throw new Error("HTTP " + response.status);
   return Buffer.from(await response.arrayBuffer());
 }
@@ -27,7 +36,7 @@ for (const [name, url] of models) {
   const target = path.join(modelDir, name);
   try {
     let data;
-    try { data = await fs.readFile(target); } catch { data = await fetchBinary(url); }
+    try { data = await fs.readFile(target); } catch { data = await fetchBinary(url, name); }
     if (data.length < 12 || data.subarray(0, 4).toString("ascii") !== "glTF") throw new Error("download is not a valid GLB");
     await fs.writeFile(target, data);
     console.log("[asset] " + name + " " + (data.length / 1024 / 1024).toFixed(2) + " MiB");
@@ -74,7 +83,7 @@ const materialSets = [
 ];
 for (const [archive, prefix] of materialSets) {
   try {
-    const zip = await fetchBinary("https://ambientcg.com/get?file=" + encodeURIComponent(archive));
+    const zip = await fetchBinary("https://ambientcg.com/get?file=" + encodeURIComponent(archive), archive);
     const maps = unzipJpegs(zip);
     const pick = (terms) => maps.find((m) => terms.every((term) => m.name.toLowerCase().includes(term.toLowerCase())));
     const chosen = [
