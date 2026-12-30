@@ -30,7 +30,7 @@ export function classifyBuildingArchitecture(osmTags = {}, parcel = {}, historic
   if (shop || ["restaurant", "cafe", "bar", "fast_food"].includes(amenity) ||
       ["retail", "commercial", "supermarket"].includes(building) ||
       /restaurant|retail|commercial|store/.test(parcelUse)) return "commercial";
-  if (historicTag || historicName || district.includes("art deco") || (yearBuilt >= 1925 && yearBuilt <= 1948)) {
+  if (historicTag || historicName || Boolean(district) || (yearBuilt >= 1925 && yearBuilt <= 1948)) {
     return "tropical-deco";
   }
   if (["apartments", "residential", "house", "dormitory"].includes(building)) return "residential";
