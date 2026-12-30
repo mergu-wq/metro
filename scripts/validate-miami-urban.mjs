@@ -5,6 +5,7 @@ const root = process.cwd();
 const files = [
   ["assets/geo/south-beach-parcels.geojson", "Miami Beach cadastral parcels", ["Polygon", "MultiPolygon"]],
   ["assets/geo/south-beach-historic-sites.geojson", "Miami Beach historic sites", ["Polygon", "MultiPolygon"]],
+  ["assets/geo/south-beach-historic-districts.geojson", "Miami Beach historic districts", ["Polygon", "MultiPolygon"]],
   ["assets/geo/south-beach-osm-urban.geojson", "OpenStreetMap urban context", ["Polygon", "MultiPolygon", "LineString", "Point"]]
 ];
 const errors = [];
@@ -21,8 +22,8 @@ for (const [file, label, geometryTypes] of files) {
       !Array.isArray(feature.geometry.coordinates)
     ).length;
     if (invalid) errors.push(label + " contains " + invalid + " invalid / unsupported geometries");
-    console.log("[urban validation] " + label + ": " + collection.features.length +
-      " features" + (collection.metadata?.error ? " (source fallback: " + collection.metadata.error + ")" : ""));
+    const sourceNote = collection.metadata?.error ? " (source fallback: " + collection.metadata.error + ")" : "";
+    console.log("[urban validation] " + label + ": " + collection.features.length + " features" + sourceNote);
   } catch (error) {
     errors.push(label + " could not be read: " + error.message);
   }

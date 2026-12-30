@@ -429,8 +429,8 @@ async function initialize() {
     $("world-status").textContent = "SOUTH BEACH · " + buildingLabel + " · " + streetLabel;
     $("loading").classList.add("hidden");
     showToast(world.buildingsLoaded + " BUILDINGS · " + streetLabel + " · " +
-      world.streetIntersections + " CROSSINGS · " +
-      (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));
+      world.hotelMatches + " HOTEL FACADES · " + world.historicBuildingMatches +
+      " HISTORIC · " + world.rooftopUnits + " ROOFTOP UNITS");
     requestAnimationFrame(loop);
   } catch (error) {
     console.error("MIAMI startup failed:", error);

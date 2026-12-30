@@ -147,7 +147,13 @@
     "Ocean Drive gains double-yellow center marking, locally generated Art Deco cafe terrace seating, restrained pole lighting and curbside parked vehicle dressing; these are original presentation assets rather than county GIS features.",
     "Lummus Park is represented by a coastal lawn with deterministic instanced grass tufts and sea-grape shrub planting; beach furniture and planted verge remain game-side approximations.",
     "The day/night cycle uses a procedural atmospheric Sky shader, star field and moon disc; local light intensity and bloom are calibrated to avoid excessive neon clipping.",
-    "Rain toggles PBR surface roughness to simulate wet asphalt, paving, deck and concrete; this is a material response rather than a full dynamic puddle simulation."
+    "Rain toggles PBR surface roughness to simulate wet asphalt, paving, deck and concrete; this is a material response rather than a full dynamic puddle simulation.",
+    "County 2015 LOD2 building shells are enriched by spatially matched City of Miami Beach parcel records, historic sites / districts and OpenStreetMap building / venue tags; source metadata drives hotel, commercial, Tropical Deco, residential and Streamline facade profiles.",
+    "LOD2 facades now use procedural, batched hotel storefront glazing, paired entrance frames, projecting concrete window eyebrows, selected balcony slabs / railings, horizontal floor bands and restrained nautical portholes; details are aligned to actual vertical LOD2 wall faces rather than free-floating facade planes.",
+    "Real OSM building and historic-site names are applied only when spatial matching succeeds; unnamed buildings are not assigned invented hotel brands. Roof HVAC boxes are InstancedMesh-batched to limit draw calls.",
+    "Mapped OpenStreetMap service lanes / pedestrian passages and mapped garden, grass, meadow and scrub polygons are incorporated into block-scale scene geometry; parcel and historic-district geometry remains contextual metadata and is not presented as surveyed curb or property-wall construction.",
+    "City of Miami Beach cadastral query uses MapServer layer 6 Parcels (DOR_DESC, YEAR_BUILT, true site address fields), layer 7 Historic Sites, and layer 8 Historic Districts. WGS84 query bounds are converted into the local game ground-metre frame.",
+    "OpenStreetMap urban context is retrieved for mapped building, tourism, shop, amenity, access-lane, entrance and green-space features; feature availability and tags vary by property, and OSM data is licensed under ODbL with attribution."
   ],
   "geographicData": [
     {
@@ -194,7 +200,64 @@
       "geometry": "WGS84 street centerlines used to build road ribbons, parallel sidewalks and junction crossings",
       "attribution": "Miami-Dade County, ITD - GIS",
       "note": "Street widths are presentation estimates because this layer supplies centerlines, not surveyed pavement edges."
+    },
+    {
+      "name": "City of Miami Beach gc_Cadastral / Parcels",
+      "provider": "City of Miami Beach GIS",
+      "layer": 6,
+      "url": "https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/6",
+      "coverage": "South Beach query window around Ocean Drive and 10th Street",
+      "geometry": "WGS84 parcel polygons used for spatially matching building-use and year-built metadata to county LOD2 shells",
+      "fields": [
+        "FOLIO",
+        "DOR_DESC",
+        "DISTRICT",
+        "LOT_SIZE",
+        "YEAR_BUILT",
+        "TRUE_SITE_ADDR",
+        "TRUE_SITE_ADDR_NO_UNIT"
+      ],
+      "attribution": "City of Miami Beach — Cadastral GIS"
+    },
+    {
+      "name": "City of Miami Beach gc_Cadastral / Historic Sites",
+      "provider": "City of Miami Beach GIS",
+      "layer": 7,
+      "url": "https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/7",
+      "coverage": "Historic site polygons intersecting the South Beach game window",
+      "geometry": "WGS84 designated site polygons and mapped historic building names",
+      "fields": [
+        "HPS_number",
+        "Name",
+        "Hist_Site",
+        "Hist_Dist"
+      ],
+      "attribution": "City of Miami Beach — Historic Sites GIS"
+    },
+    {
+      "name": "City of Miami Beach gc_Cadastral / Historic Districts",
+      "provider": "City of Miami Beach GIS",
+      "layer": 8,
+      "url": "https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/8",
+      "coverage": "Official historic-district polygons intersecting the South Beach game window",
+      "geometry": "WGS84 district polygons used to apply the Tropical Deco facade profile to buildings within designated districts",
+      "fields": [
+        "HPS_number",
+        "Name",
+        "Hist_Site",
+        "Hist_Dist"
+      ],
+      "attribution": "City of Miami Beach — Historic Districts GIS"
+    },
+    {
+      "name": "OpenStreetMap South Beach building and frontage context",
+      "provider": "OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/",
+      "coverage": "Building and street-block features around the Ocean Drive / 10th Street game origin",
+      "geometry": "Building / venue outlines, hotel and shop tags, entrances, service lanes, pedestrian passages and mapped green-space polygons / nodes",
+      "license": "Open Database License (ODbL)",
+      "attribution": "© OpenStreetMap contributors"
     }
   ],
-  "version": "0.7.0"
+  "version": "0.8.0"
 }

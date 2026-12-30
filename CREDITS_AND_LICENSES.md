@@ -80,3 +80,20 @@ Original game code in this repository is maintained for the MIAMI — After Hour
 - Ground 055 S — https://ambientcg.com/view?id=Ground055S — 1K JPG maps for the Atlantic beach sand.
 
 ambientCG identifies these sets as surface-photogrammetry PBR materials and publishes them under CC0. The build selects Color, NormalGL and Roughness maps when available and downloads the 1K JPG archives during asset preparation. These are real scanned material surfaces, not a photogrammetric 3D scan of the South Beach buildings.
+
+
+## City of Miami Beach cadastral and historic GIS
+
+- City of Miami Beach GIS, `gc_Cadastral` MapServer: https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer
+- Parcels, layer 6: https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/6. Provides parcel polygons and attributes including `FOLIO`, `DOR_DESC`, `DISTRICT`, `LOT_SIZE`, `YEAR_BUILT` and site-address fields. Used only for spatial metadata matching to county LOD2 building shells.
+- Historic Sites, layer 7: https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/7. Provides designated historic-site polygons and fields `HPS_number`, `Name`, `Hist_Site` and `Hist_Dist`.
+- Historic Districts, layer 8: https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/8. Official district polygons are used to select the district's Tropical Deco facade profile.
+- Attribution: City of Miami Beach GIS. Source geometry and field metadata are used as published; game-side facade detailing remains original procedural scene geometry.
+
+## OpenStreetMap urban context
+
+- Source: OpenStreetMap contributors, queried through public Overpass API endpoints for the South Beach game window.
+- Main map: https://www.openstreetmap.org/
+- Copyright / attribution: https://www.openstreetmap.org/copyright
+- License: Open Database License (ODbL). Data is used for mapped building / venue outlines, hotel and retail tags, building names / heights / floor counts where present, access lanes, pedestrian passages, entrances and mapped green-space areas.
+- OSM coverage is incomplete and tags are community maintained. Names, heights and use profiles are only applied when a building can be spatially matched; the scene does not invent hotel names for unmatched buildings.
