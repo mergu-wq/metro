@@ -932,7 +932,7 @@ function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positi
   }
 }
 
-async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniqueIds = new Set(), lod2Bounds = []) {
+async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniqueIds = new Set(), lod2Bounds = [], urbanContext = {}) {
   const response = await fetch(new URL("../assets/geo/south-beach-building-footprints.geojson", import.meta.url), { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade footprint data unavailable (" + response.status + ")");
   const collection = await response.json();
@@ -976,8 +976,19 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
         continue;
       }
 
-      const height = buildingHeightMeters(properties, heightUnit);
-      appendFacadeWindows(exterior.points, height, properties.FLOORS, windowPositions, windowIndices);
+      const osmFeature = matchUrbanFeature(footprintBounds, urbanContext.osmBuildings, 0.22);
+      const parcelFeature = matchUrbanFeature(footprintBounds, urbanContext.parcels, 0.24);
+      const historicFeature = matchUrbanFeature(footprintBounds, urbanContext.historicSites, 0.28);
+      const tags = osmFeature?.properties || {};
+      const parcel = parcelFeature?.properties || {};
+      const historic = historicFeature?.properties || {};
+      const style = classifyBuildingArchitecture(tags, parcel, historic);
+      const height = resolveBuildingHeightMeters({
+        osmTags: tags, properties, heightUnit,
+        fallback: buildingHeightMeters(properties, heightUnit)
+      });
+      const floorCount = Number(tags["building:levels"]) || Number(properties.FLOORS) || undefined;
+      appendFacadeWindows(exterior.points, height, floorCount, windowPositions, windowIndices);
       const extrusion = new THREE.ExtrudeGeometry(shape, {
         depth: height, bevelEnabled: false, curveSegments: 1, steps: 1
       });
@@ -994,7 +1005,10 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
       }
 
       const objectId = Number(properties.OBJECTID ?? properties.objectid ?? loaded);
-      const color = buildingFacadeColor(properties, objectId, palette);
+      const color = buildingFacadeColor(properties, objectId,
+        style === "hotel" ? [0xd8c7b5, 0xc6d2d0, 0xd2b8a8, 0xe1d1bb, 0xb7c9cd] :
+        style === "commercial" ? [0xd6c7b6, 0xbcc9c7, 0xd7c1a9, 0xc8c7bd, 0xc4d0cf] :
+        palette);
       const position = extrusion.attributes.position;
       const colors = new Float32Array(position.count * 3);
       for (let i = 0; i < position.count; i++) {
