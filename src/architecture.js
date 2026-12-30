@@ -21,13 +21,16 @@ export function classifyBuildingArchitecture(osmTags = {}, parcel = {}, historic
   const shop = tagString(osmTags, "shop");
   const historicTag = tagString(osmTags, "historic");
   const district = String(historic?.Hist_Dist ?? historic?.Hist_Site ?? "").toLowerCase();
+  const parcelUse = String(parcel?.DOR_DESC ?? "").toLowerCase();
+  const historicName = String(historic?.Hist_Site ?? historic?.Name ?? "").trim();
   const yearBuilt = Number(parcel?.YEAR_BUILT ?? parcel?.year_built ?? 0);
 
   if (["hotel", "motel", "hostel", "guest_house"].includes(tourism) ||
-      /hotel|motel|inn|resort/.test(building)) return "hotel";
+      /hotel|motel|inn|resort/.test(building) || /hotel|motel|inn/.test(parcelUse)) return "hotel";
   if (shop || ["restaurant", "cafe", "bar", "fast_food"].includes(amenity) ||
-      ["retail", "commercial", "supermarket"].includes(building)) return "commercial";
-  if (historicTag || district.includes("art deco") || (yearBuilt >= 1925 && yearBuilt <= 1948)) {
+      ["retail", "commercial", "supermarket"].includes(building) ||
+      /restaurant|retail|commercial|store/.test(parcelUse)) return "commercial";
+  if (historicTag || historicName || district.includes("art deco") || (yearBuilt >= 1925 && yearBuilt <= 1948)) {
     return "tropical-deco";
   }
   if (["apartments", "residential", "house", "dormitory"].includes(building)) return "residential";
