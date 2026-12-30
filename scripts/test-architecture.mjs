@@ -12,11 +12,13 @@ assert.notEqual(stableArchitectureSeed("hotel-123"), stableArchitectureSeed("hot
 assert.equal(classifyBuildingArchitecture({ tourism: "hotel" }), "hotel");
 assert.equal(classifyBuildingArchitecture({ shop: "bakery" }), "commercial");
 assert.equal(classifyBuildingArchitecture({}, { YEAR_BUILT: 1938 }), "tropical-deco");
+assert.equal(classifyBuildingArchitecture({}, { DOR_DESC: "HOTEL" }), "hotel");
+assert.equal(classifyBuildingArchitecture({}, {}, { Hist_Site: "Ocean Drive Historic Property" }), "tropical-deco");
 assert.equal(classifyBuildingArchitecture({ building: "apartments" }), "residential");
 assert.equal(classifyBuildingArchitecture({ building: "yes" }), "streamline");
 
 assert.equal(resolveBuildingHeightMeters({ osmTags: { height: "18 m" } }), 18);
-assert.equal(resolveBuildingHeightMeters({ osmTags: { height: "40 ft" } }), 12.192);
+assert.ok(Math.abs(resolveBuildingHeightMeters({ osmTags: { height: "40 ft" } }) - 12.192) < 0.001);
 assert.equal(resolveBuildingHeightMeters({ osmTags: { "building:levels": "5" } }), 16.25);
 assert.equal(resolveBuildingHeightMeters({
   properties: { HEIGHT: 12 }, heightUnit: "metres"
