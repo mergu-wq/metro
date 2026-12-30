@@ -37,6 +37,8 @@ jobs:
         run: node scripts/validate-miami-lod2.mjs
       - name: Validate expanded Miami street network
         run: node scripts/validate-miami-streets.mjs
+      - name: Validate Miami Beach parcel, historic and OSM context
+        run: node scripts/validate-miami-urban.mjs
 
       - name: Prepare GitHub Pages site
         run: |
