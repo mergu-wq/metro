@@ -390,15 +390,31 @@ async function loadUrbanContext() {
     readCollection("south-beach-historic-sites.geojson"),
     readCollection("south-beach-osm-urban.geojson")
   ]);
+  const osmFeatures = osm?.features || [];
   const context = {
     parcels: prepareUrbanFeatures(parcels),
     historicSites: prepareUrbanFeatures(historicSites),
-    osmBuildings: prepareUrbanFeatures(osm),
-    osmPoints: (osm?.features || []).filter((feature) => feature?.geometry?.type === "Point")
+    osmBuildings: prepareUrbanFeatures(osm).filter((entry) => {
+      const tags = entry.feature.properties || {};
+      return tags.building || tags.tourism || tags.shop || tags.amenity;
+    }),
+    osmPaths: osmFeatures.filter((feature) =>
+      feature?.geometry?.type === "LineString" &&
+      ["service", "footway", "pedestrian", "path", "living_street"].includes(feature.properties?.highway)
+    ),
+    openSpaces: osmFeatures.filter((feature) => {
+      const props = feature?.properties || {};
+      return ["Polygon", "MultiPolygon"].includes(feature?.geometry?.type) &&
+        (props.leisure === "garden" || props.landuse === "grass" ||
+         props.landuse === "meadow" || props.natural === "scrub");
+    }),
+    osmPoints: osmFeatures.filter((feature) => feature?.geometry?.type === "Point")
   };
   console.info("[South Beach urban context] " + context.parcels.length + " cadastral parcels, " +
     context.historicSites.length + " historic sites, " + context.osmBuildings.length +
-    " OSM building / venue outlines and " + context.osmPoints.length + " mapped venue points.");
+    " OSM building / venue outlines, " + context.osmPaths.length + " block paths, " +
+    context.openSpaces.length + " planted/open-space polygons and " +
+    context.osmPoints.length + " mapped venue points.");
   return context;
 }
 
@@ -1471,6 +1487,81 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
     intersections + " junction crossings, " + lampCount + " lamps, " +
     cafePlacements.length + " cafe terraces and " + treePlacements.length + " tree placements.");
   return { count: paths.length, intersections, treePlacements, lamps, cafePlacements, parkingPlacements };
+}
+
+
+function addOSMBlockGeometry(scene, urbanContext, sidewalkMaterial) {
+  const pathGeometries = [];
+  let pathCount = 0;
+  for (const feature of urbanContext?.osmPaths || []) {
+    const highway = String(feature.properties?.highway || "");
+    const points = cleanStreetPath((feature.geometry.coordinates || []).map((coordinate) => {
+      const local = longitudeLatitudeToLocalGround(Number(coordinate[0]), Number(coordinate[1]));
+      return { x: local.x, z: -local.northing };
+    }));
+    if (points.length < 2) continue;
+    const width = highway === "service" || highway === "living_street" ? 2.9
+      : highway === "pedestrian" ? 2.2 : highway === "footway" ? 1.65 : 1.35;
+    const geometry = makeRibbonGeometry(buildStreetRibbon(points, width * 0.5, 0.038));
+    if (geometry) { pathGeometries.push(geometry); pathCount++; }
+  }
+  if (pathGeometries.length) {
+    const merged = mergeGeometries(pathGeometries, false);
+    pathGeometries.forEach((geometry) => geometry.dispose());
+    if (merged) {
+      merged.computeBoundingSphere();
+      const paths = new THREE.Mesh(merged, sidewalkMaterial);
+      paths.name = "OpenStreetMap block-scale service alleys and pedestrian passages";
+      paths.receiveShadow = true; scene.add(paths);
+    }
+  }
+
+  const greenMaterial = new THREE.MeshStandardMaterial({
+    color: 0x59774e, roughness: 0.98, metalness: 0
+  });
+  const shrubMaterial = new THREE.MeshStandardMaterial({ color: 0x3d6645, roughness: 0.96 });
+  const shrubGeometry = new THREE.SphereGeometry(0.42, 9, 7);
+  let openSpaceCount = 0, plantedShrubCount = 0;
+  for (const feature of urbanContext?.openSpaces || []) {
+    const geometryData = feature.geometry;
+    const polygons = geometryData.type === "Polygon" ? [geometryData.coordinates] : geometryData.coordinates;
+    for (const polygon of polygons || []) {
+      const exterior = ringToPath(polygon?.[0], THREE.Shape);
+      if (!exterior) continue;
+      const area = polygonFootprintArea(exterior.points);
+      if (area < 12 || area > 2400) continue;
+      const shape = exterior.path;
+      for (const holeRing of (polygon || []).slice(1)) {
+        const hole = ringToPath(holeRing, THREE.Path);
+        if (hole) shape.holes.push(hole.path);
+      }
+      const geometry = new THREE.ShapeGeometry(shape, 1);
+      geometry.rotateX(-Math.PI / 2);
+      geometry.computeVertexNormals();
+      const patch = new THREE.Mesh(geometry, greenMaterial);
+      patch.position.y = 0.035;
+      patch.name = "Mapped South Beach pocket garden / grass verge";
+      patch.receiveShadow = true; scene.add(patch);
+      openSpaceCount++;
+
+      const centerX = exterior.points.reduce((total, point) => total + point.x, 0) / exterior.points.length;
+      const centerZ = -exterior.points.reduce((total, point) => total + point.y, 0) / exterior.points.length;
+      const shrubCount = area > 500 ? 4 : 2;
+      for (let index = 0; index < shrubCount; index++) {
+        const shrub = new THREE.Mesh(shrubGeometry, shrubMaterial);
+        const angle = (index / shrubCount) * Math.PI * 2;
+        shrub.position.set(centerX + Math.cos(angle) * 1.15, 0.34, centerZ + Math.sin(angle) * 1.15);
+        shrub.scale.set(1.25, 0.85, 0.9);
+        shrub.castShadow = true; shrub.receiveShadow = true;
+        shrub.name = "Mapped courtyard sea-grape planting";
+        scene.add(shrub); plantedShrubCount++;
+      }
+    }
+  }
+  console.info("[South Beach blocks] " + pathCount + " mapped block paths, " +
+    openSpaceCount + " green courtyard / garden polygons and " +
+    plantedShrubCount + " planted shrubs.");
+  return { paths: pathCount, openSpaces: openSpaceCount, shrubs: plantedShrubCount };
 }
 
 function addBeachTower(scene, x, z, number) {
