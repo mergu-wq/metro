@@ -1026,7 +1026,7 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
     color: 0xc7a252, roughness: 0.86, metalness: 0.01
   });
   for (const path of paths) {
-    if (!/OCEAN DRIVE/.test(path.name) || path.length < 38) continue;
+    if (!/OCEAN/.test(path.name) || path.length < 38) continue;
     for (const offset of [-0.16, 0.16]) {
       const line = makeRibbonGeometry(buildStreetRibbon(
         offsetStreetPath(path.points, offset), 0.055, 0.034
@@ -1103,7 +1103,7 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
         treePlacements.push({ x, z, yaw: Math.atan2(normal.x, normal.z), scale: 0.72 + (index % 3) * 0.08 });
       }
     }
-    if (/OCEAN DRIVE/.test(path.name) && path.length > 74) {
+    if (/OCEAN/.test(path.name) && path.length > 74) {
       for (let distance = 30, terraceIndex = 0;
         distance < path.length - 20 && cafePlacements.length < 8;
         distance += 58, terraceIndex++) {
