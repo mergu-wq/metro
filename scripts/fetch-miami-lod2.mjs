@@ -1,12 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseMultiPatchBinaryPatches } from "./lib/multipatch.js";
+import { MIAMI_MAP_ORIGIN, MIAMI_QUERY_EXTENT, MIAMI_WEB_MERCATOR_ENVELOPE } from "./lib/miami-extent.mjs";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-lod2-buildings.geojson");
 const endpoint = "https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1/query";
-const mapOrigin = { longitude: -80.13053, latitude: 25.78050 };
-const envelope = {"xmin":-8920339.79659513,"ymin":2971740.2293168344,"xmax":-8919839.79659513,"ymax":2972100.2293168344,"spatialReference":{"wkid":102100}};
+const mapOrigin = MIAMI_MAP_ORIGIN;
+const envelope = { ...MIAMI_WEB_MERCATOR_ENVELOPE, spatialReference: { wkid: 102100 } };
 const pageSize = 500;
 
 function visitCoordinates(value, callback) {
@@ -95,7 +96,7 @@ try {
       sourceFlags:{L:"LiDAR",P:"Miami-Dade planimetric"},
       horizontalReference:"EPSG:3857 Web Mercator metres (native service coordinates)",
       verticalHandling:"Z values are retained from native MultiPatch JSON; relative building Z range is compared with HEIGHT attributes.",
-      queriedAt:new Date().toISOString(),mapOrigin,querySpatialReference:"102100 Web Mercator metres",
+      queriedAt:new Date().toISOString(),mapOrigin,queryExtent:MIAMI_QUERY_EXTENT,querySpatialReference:"102100 Web Mercator metres",
       bounds:envelope,returnedFeatureCount:converted.length,usableZFeatureCount:usable.length
     },
     features:usable
