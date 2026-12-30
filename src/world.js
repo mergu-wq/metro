@@ -82,17 +82,7 @@ async function addBuilding(scene, physics, spec, name, targetHeight) {
   const root = gltf.scene;
   const bounds = normalizeModel(root, targetHeight);
   root.position.x = spec.x; root.position.z = spec.z; root.rotation.y = spec.yaw || 0;
-  root.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true; child.receiveShadow = true;
-      if (child.material) {
-        const cloned = Array.isArray(child.material) ? child.material.map((material) => material.clone()) : child.material.clone();
-        child.material = cloned;
-        const enhance = (material) => enhancePhotorealMaterial(material, { kind: "facade", environmentIntensity: 0.9 });
-        if (Array.isArray(child.material)) child.material.forEach(enhance); else enhance(child.material);
-      }
-    }
-  });
+  enhanceModelMaterials(root, "facade");
   scene.add(root);
   const size = new THREE.Vector3(); bounds.getSize(size);
   addStaticBuildingBox(physics, spec.x, spec.z, spec.width || Math.max(8, size.x * 0.9),
