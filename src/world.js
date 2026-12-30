@@ -1483,9 +1483,11 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
     if (edgeCollection.type !== "FeatureCollection" || !Array.isArray(edgeCollection.features)) {
       throw new Error("Edge-of-pavement data is not a GeoJSON FeatureCollection");
     }
-    const edgeFeatures = edgeCollection.features.filter((feature) =>
-      String(feature.properties?.LineType || feature.properties?.LINE_TYPE || "").toLowerCase() === "edge of pavement"
-    );
+    const dedicatedEdgeLayer = /EdgeOfPavement|Edge of Pavement/i.test(String(edgeCollection.metadata?.sourceLayer || ""));
+    const edgeFeatures = edgeCollection.features.filter((feature) => {
+      const lineType = String(feature.properties?.LineType || feature.properties?.LINE_TYPE || "").trim().toLowerCase();
+      return lineType === "edge of pavement" || lineType === "p" || (!lineType && dedicatedEdgeLayer);
+    });
     for (const feature of edgeFeatures) {
       const geometry = feature.geometry;
       const rawLines = geometry?.type === "LineString" ? [geometry.coordinates]
