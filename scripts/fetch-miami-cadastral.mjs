@@ -1,9 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MIAMI_MAP_ORIGIN, MIAMI_QUERY_EXTENT, MIAMI_GEOGRAPHIC_BOUNDS } from "./lib/miami-extent.mjs";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
 const endpointBase = "https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer";
-const bbox = { xmin: -80.13375, ymin: 25.77855, xmax: -80.12730, ymax: 25.78245 };
+const bbox = MIAMI_GEOGRAPHIC_BOUNDS;
 const layers = [
   {
     id: 6,
@@ -76,6 +77,8 @@ async function fetchLayer(layer) {
         attribution: layer.attribution,
         coordinateReference: "WGS84",
         bounds: bbox,
+        mapOrigin: MIAMI_MAP_ORIGIN,
+        queryExtent: MIAMI_QUERY_EXTENT,
         queriedAt: new Date().toISOString()
       },
       features
