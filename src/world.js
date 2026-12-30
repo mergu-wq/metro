@@ -855,7 +855,31 @@ function addRooftopEquipment(scene, placements) {
   });
   const caps = new THREE.InstancedMesh(capGeometry, capMaterial, units.length);
   caps.name = "Batched rooftop HVAC housings and grilles";
+  const grillePanelMaterial = new THREE.MeshStandardMaterial({
+    color: 0x25343a, metalness: 0.48, roughness: 0.58
+  });
+  const louverMaterial = new THREE.MeshStandardMaterial({
+    color: 0x687477, metalness: 0.72, roughness: 0.42
+  });
+  const fanMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x4b585b, metalness: 0.82, roughness: 0.34, clearcoat: 0.28
+  });
+  const grilles = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 0.56, 0.045), grillePanelMaterial, units.length
+  );
+  const louverCount = units.length * 5;
+  const louvers = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 0.034, 0.052), louverMaterial, louverCount
+  );
+  const fanCount = units.reduce((sum, unit) => sum + (unit.width > 1.2 ? 2 : 1), 0);
+  const fans = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.225, 0.225, 0.045, 16), fanMaterial, fanCount
+  );
+  const blades = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.05, 0.022, 0.34), louverMaterial, fanCount * 3
+  );
   const dummy = new THREE.Object3D();
+  let louverIndex = 0, fanIndex = 0, bladeIndex = 0;
   units.forEach((unit, index) => {
     dummy.position.set(unit.x, unit.y, unit.z);
     dummy.scale.set(unit.width, 1, unit.depth);
@@ -863,12 +887,47 @@ function addRooftopEquipment(scene, placements) {
     dummy.position.y += 0.52;
     dummy.scale.set(unit.width + 0.12, 1, unit.depth + 0.12);
     dummy.updateMatrix(); caps.setMatrixAt(index, dummy.matrix);
+
+    // A dark intake panel, five pressed louvers and real fan geometry turn the HVAC
+    // blocks into readable rooftop equipment without adding per-unit draw calls.
+    dummy.position.set(unit.x, unit.y, unit.z + unit.depth * 0.5 + 0.035);
+    dummy.scale.set(unit.width * 0.76, 1, 1);
+    dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    grilles.setMatrixAt(index, dummy.matrix);
+    for (let slot = 0; slot < 5; slot++) {
+      dummy.position.set(unit.x, unit.y - 0.22 + slot * 0.11,
+        unit.z + unit.depth * 0.5 + 0.067);
+      dummy.scale.set(unit.width * 0.72, 1, 1);
+      dummy.updateMatrix(); louvers.setMatrixAt(louverIndex++, dummy.matrix);
+    }
+
+    const thisFanCount = unit.width > 1.2 ? 2 : 1;
+    for (let fan = 0; fan < thisFanCount; fan++) {
+      const fanX = unit.x + (fan - (thisFanCount - 1) * 0.5) * 0.54;
+      const fanY = unit.y + 0.615;
+      const fanZ = unit.z - unit.depth * 0.12;
+      dummy.position.set(fanX, fanY, fanZ);
+      dummy.scale.setScalar(1);
+      dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+      fans.setMatrixAt(fanIndex++, dummy.matrix);
+      for (let blade = 0; blade < 3; blade++) {
+        dummy.position.set(fanX, fanY + 0.026, fanZ);
+        dummy.rotation.set(0, blade * Math.PI / 3, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix(); blades.setMatrixAt(bladeIndex++, dummy.matrix);
+      }
+    }
   });
-  bodies.instanceMatrix.needsUpdate = true;
-  caps.instanceMatrix.needsUpdate = true;
-  bodies.castShadow = true; bodies.receiveShadow = true;
-  caps.castShadow = true; caps.receiveShadow = true;
-  scene.add(bodies); scene.add(caps);
+  for (const mesh of [bodies, caps, grilles, louvers, fans, blades]) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  bodies.castShadow = true; caps.castShadow = true;
+  grilles.name = "Instanced rooftop HVAC dark intake panels";
+  louvers.name = "Instanced pressed-metal HVAC ventilation slats";
+  fans.name = "Instanced rooftop condenser fan housings";
+  blades.name = "Instanced rooftop condenser fan blades";
   return units.length;
 }
 
