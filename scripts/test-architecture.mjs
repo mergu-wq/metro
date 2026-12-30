@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import {
+  stableArchitectureSeed,
+  classifyBuildingArchitecture,
+  resolveBuildingHeightMeters,
+  createFacadeBayLayout
+} from "../src/architecture.js";
+
+assert.equal(stableArchitectureSeed("hotel-123"), stableArchitectureSeed("hotel-123"));
+assert.notEqual(stableArchitectureSeed("hotel-123"), stableArchitectureSeed("hotel-124"));
+
+assert.equal(classifyBuildingArchitecture({ tourism: "hotel" }), "hotel");
+assert.equal(classifyBuildingArchitecture({ shop: "bakery" }), "commercial");
+assert.equal(classifyBuildingArchitecture({}, { YEAR_BUILT: 1938 }), "tropical-deco");
+assert.equal(classifyBuildingArchitecture({ building: "apartments" }), "residential");
+assert.equal(classifyBuildingArchitecture({ building: "yes" }), "streamline");
+
+assert.equal(resolveBuildingHeightMeters({ osmTags: { height: "18 m" } }), 18);
+assert.equal(resolveBuildingHeightMeters({ osmTags: { height: "40 ft" } }), 12.192);
+assert.equal(resolveBuildingHeightMeters({ osmTags: { "building:levels": "5" } }), 16.25);
+assert.equal(resolveBuildingHeightMeters({
+  properties: { HEIGHT: 12 }, heightUnit: "metres"
+}), 12);
+assert.equal(resolveBuildingHeightMeters({
+  properties: { HEIGHT: 80 }, heightUnit: "inconclusive", fallback: 8.5
+}), 8.5);
+
+const plan = createFacadeBayLayout({
+  minU: 0, maxU: 24, minV: 0, maxV: 14, floors: 4, style: "hotel", seed: 7
+});
+assert.equal(plan.floors, 4);
+assert.ok(plan.windows.length >= 12);
+assert.ok(plan.windows.every((window) =>
+  window.left < window.right &&
+  window.bottom < window.top &&
+  window.frameLeft < window.left &&
+  window.frameRight > window.right
+));
+assert.ok(plan.windows.some((window) => window.eyebrow));
+assert.ok(plan.windows.some((window) => window.balcony));
+assert.ok(plan.windows.some((window) => window.storefront));
+
+const tooSmall = createFacadeBayLayout({
+  minU: 0, maxU: 2, minV: 0, maxV: 2, floors: 1, style: "hotel"
+});
+assert.equal(tooSmall.windows.length, 0);
+
+console.log("[architecture tests] Tropical Deco classification, height resolution and facade bay layout passed.");
