@@ -31,7 +31,7 @@ The asset pages publish the materials under CC0. ZIP downloads are requested by 
 ## Geographic data research
 
 - Miami-Dade County Open Data Hub: https://opendata.miamidade.gov/ — public machine-readable spatial and tabular datasets.
-- Miami-Dade Building Footprints metadata: https://gdsc.idsc.miami.edu/detail/mdc_building_footprints — footprint records include height, source and year metadata. This is a researched future district source, not yet integrated into the playable scene.
+- Miami-Dade Building Footprints metadata: https://gdsc.idsc.miami.edu/detail/mdc_building_footprints — footprint records include height, source and year metadata. The layer is now wired into the South Beach build/runtime as extruded building massing.
 
 ## Miami-Dade building footprint data
 

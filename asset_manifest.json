@@ -77,7 +77,7 @@
     }
   ],
   "notes": [
-    "The district block is not yet geographically aligned to surveyed Miami streets.",
+    "The South Beach building footprints are geographically grounded; street markings, sidewalks, props and gameplay routes remain simplified and hand-authored.",
     "Generic model assets are not photogrammetric copies of named Miami buildings.",
     "NPC asset is not yet wired into gameplay and no skeletal NPC animation is claimed.",
     "Missing downloads are not silently replaced by placeholder building geometry.",
