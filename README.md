@@ -7,7 +7,7 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 - First-person WASD movement, mouse look, sprint, crouch, jump and pointer-lock handling.
 - Rapier 3D dynamic capsule player body, ray-cast ground probing, fixed 60 Hz physics stepping, static building collision volumes and a drivable rigid-body car.
 - A small hand-authored street block with asphalt, sidewalks, curb geometry, road markings, lamp posts, tropical palms and an ocean edge.
-- GLB Art Deco building shells, palm-tree instancing and a GLB vehicle. The game does not create fake cube buildings when a model is missing.
+- 10 county LOD2 building shells in the tested South Beach extract, with CC0 Art Deco GLB fallback, palm-tree instancing and a GLB vehicle.
 - ambientCG PBR asphalt/concrete map download and unpack step.
 - SSAO, restrained emissive bloom, one directional key light, controlled local street lights, fog, rain particles, day/night switch and a planar puddle reflection.
 - Three original evidence interactions and localStorage progress persistence.
@@ -50,8 +50,8 @@ See CREDITS_AND_LICENSES.md and asset_manifest.json.
 
 This is an initial playable foundation, not a completed photorealistic open-world game.
 
-- South Beach prefers the county's real 2015 LOD2 MultiPatch buildings (LiDAR / county planimetric source, roof forms and Z geometry), then fills unmatched IDs from the 2024 county footprint layer. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
-- The Art Deco fallback models are generic CC0 models, not scans or exact reproductions of named Miami hotels. County-GIS buildings use a single static Rapier triangle-mesh collider fitted to their extruded footprints; fallback GLB buildings still use simplified box proxies.
+- South Beach uses the county's real 2015 LOD2 MultiPatch buildings (LiDAR / county planimetric source, roof forms and Z geometry), then adds unmatched records from the county-wide 2018 footprint layer. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
+- The Art Deco fallback models are generic CC0 models, not scans or exact reproductions of named Miami hotels. County LOD2 shells use a static Rapier triangle mesh derived from their real MultiPatch faces; 2D gap-fill buildings use a separate footprint-derived triangle mesh; fallback GLB buildings retain simplified box proxies.
 - The player uses a dynamic capsule with basic movement. There is no full animation rig, stair solver, advanced foot IK, or finished crouch collider resizing yet.
 - The vehicle is a rigid-body prototype with a simplified drive model, not a tire/suspension simulation.
 - The traffic route is a small prototype. There is no full traffic-light logic, pedestrian navigation, skeletal NPC animation, police AI, or crowd simulation.
@@ -71,6 +71,6 @@ If the public ArcGIS service is unavailable during a build, the project keeps th
 ## Real 3D building source and height audit
 
 - LOD2 primary source: Miami-Dade County's MiamiBeach_3DModel_WSL1 MultiPatch FeatureServer layer 1. The county description identifies 2015 building models, LiDAR/planimetric source flags, Z coordinates, and roof-form detail such as eaves, gables and slopes.
-- Gap-fill source: Miami-Dade County's 2024 Building_Footprints layer 32. The build interprets BLDG_HEIGHT as US survey feet and converts it to metres; FLOORS is used only if height is missing. This is supported by the field's Miami data documentation and the EPSG:6438 / ESRI:103022 Florida East US-survey-foot spatial reference. A local matched-building audit compares the value with LOD2 Z ranges and records whether it confirms or remains inconclusive.
+- Gap-fill source: Miami-Dade County's county-wide 2018 BuildingFootprint2D layer 0. It supplies 11 two-dimensional footprints in the South Beach query window. Its `HEIGHT` values are not assumed to be feet or metres: there are no matching `UNIQUEID` records in the current 2015 LOD2 sample, so the runtime uses an 8.5m fallback for these 2D-only buildings.
 - Surface maps: ambientCG PaintedPlaster017 1K CC0 PBR; the page identifies its material capture technique as surface photogrammetry. It is a generic plaster surface material, not a scan of a Miami building.
-- Run `npm run test:geo` to query both services, generate the Z-height comparison report and validate the live LOD2 geometry.
+- The local height report at `assets/geo/south-beach-height-unit-audit.json` keeps each vintage's unit result separate. Run `npm run test:geo` to query both services, decode MultiPatch surfaces, generate the Z-height comparison report and validate the live geometry.

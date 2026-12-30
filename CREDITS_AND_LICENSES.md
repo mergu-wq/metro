@@ -38,24 +38,17 @@ The asset pages publish the materials under CC0. ZIP downloads are requested by 
 - Miami-Dade County, BuildingFootprint2D FeatureServer, layer 0: https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0
 - The county-wide polygon layer has a 2018 planimetric update, a Web Mercator (EPSG:3857) extent that includes Miami Beach, and fields UNIQUEID, SOURCE, YEARUPDATE, TYPE and HEIGHT. Official layer metadata: https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0; county dataset record: https://gdsc.idsc.miami.edu/detail/mdc_building_footprints.
 - The current 2D query is clipped to the 10th Street & Ocean Drive block and only fills buildings absent from the 2015 LOD2 layer. It is not represented as LOD2 or photogrammetry.
-- HEIGHT is not converted by assumption. The build compares matched UNIQUEID records against the same buildings' LOD2 relative Z ranges. A median geometry/attribute ratio near 0.3048 indicates feet; near 1.0 indicates metres. At least five useful matches are required. An inconclusive result is preserved and no conversion is applied.
+- The 2018 layer HEIGHT field is audited independently against 2018 features matched by UNIQUEID to 2015 LOD2 records. The current South Beach extract has zero matched IDs, so this layer's unit remains inconclusive and runtime uses 8.5m for 2D-only buildings. The 2015 LOD2 unit result is not borrowed or applied to this separate vintage.
 
 ## Miami-Dade 3D LOD2 MultiPatch buildings
 
 - Miami-Dade County, MiamiBeach_3DModel_WSL1, Buildings3D_MiamiBeach layer 1: https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1
 - The layer is a Z-enabled esriGeometryMultiPatch model of Miami Beach planimetric buildings from 2015. The county describes roof forms including eaves, gables and slopes; SOURCE values distinguish LiDAR-derived (L) and Miami-Dade planimetric (P) features. The source spatial reference is Web Mercator with metre units.
-- Geometry is queried around the South Beach game block as GeoJSON with Z coordinates, converted into batched Three.js geometry and a matching static Rapier trimesh.
+- Geometry is queried around the South Beach game block as native `f=json` MultiPatch binary surfaces. The build decompresses the 12-byte-wrapped zlib payload and decodes part offsets/types, XY vertices and the per-vertex Z array; those real surfaces are converted into batched Three.js geometry and a matching static Rapier trimesh.
+- In the current live extract, the 2015 LOD2 `HEIGHT` field is confirmed as metres from 10 same-feature comparisons (median geometry/attribute ratio 1.0039).
 - Attribution: Miami-Dade County Information Technology Department.
 
 ## Project code
 
 Original game code in this repository is maintained for the MIAMI — After Hours project. Third-party assets and libraries remain subject to their respective licenses. Do not remove this file or the upstream license/attribution terms.
 
-
-## Miami-Dade 3D LOD2 MultiPatch buildings
-
-- Miami-Dade County, MiamiBeach_3DModel_WSL1, Buildings3D_MiamiBeach layer 1: https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1
-- The layer is a Z-enabled esriGeometryMultiPatch model of Miami Beach planimetric buildings from 2015. The service documentation describes roof forms including eaves, gables and slopes; SOURCE values distinguish LiDAR-derived (L) and Miami-Dade planimetric (P) source features. The source spatial reference is Web Mercator with metre units.
-- The query is clipped to the South Beach game block around 10th Street & Ocean Drive. Geometry is requested as GeoJSON with Z coordinates, converted into batched Three.js triangle geometry and a matching static Rapier trimesh. The model is LOD2 building geometry, not a complete photo-textured aerial city mesh.
-- Attribution: Miami-Dade County Information Technology Department.
-- Official layer documentation: https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1
