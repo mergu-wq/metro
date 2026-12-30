@@ -69,12 +69,19 @@ try {
   assert.equal(webgl.error, 0, "WebGL must have no pending error after scene startup");
 
   await page.locator("#start-btn").click();
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(150);
-  await page.locator("#weather-btn").click();
-  await page.locator("#time-btn").click();
-  await page.locator("#cinema-btn").click();
-  await page.locator("#cinema-btn").click();
+  await page.evaluate(() => {
+    document.exitPointerLock?.();
+    document.getElementById("weather-btn")?.click();
+    const rainLabel = document.getElementById("weather-btn")?.textContent;
+    document.getElementById("time-btn")?.click();
+    document.getElementById("cinema-btn")?.click();
+    const cinemaOff = document.getElementById("cinema-btn")?.getAttribute("aria-pressed");
+    document.getElementById("cinema-btn")?.click();
+    const cinemaOn = document.getElementById("cinema-btn")?.getAttribute("aria-pressed");
+    if (rainLabel !== "CLEAR WEATHER" || cinemaOff !== "false" || cinemaOn !== "true") {
+      throw new Error("HUD weather / day-night / cinematic state did not update");
+    }
+  });
   await page.waitForTimeout(2200);
 
   const shaderFailures = [...consoleErrors, ...pageErrors].filter((message) =>
