@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 const root = process.cwd();
-const required = ['src/main.js','src/world.js','src/physics.js','src/effects.js','index.html','styles.css','asset_manifest.json','CREDITS_AND_LICENSES.md'];
+const required = ['src/main.js','src/world.js','src/physics.js','src/effects.js','src/investigation.js','src/street-network.js','scripts/fetch-miami-streets.mjs','scripts/validate-miami-streets.mjs','index.html','styles.css','asset_manifest.json','CREDITS_AND_LICENSES.md'];
 const errors = [];
 for (const file of required) { try { const stat = await fs.stat(path.join(root,file)); if (!stat.isFile() || stat.size === 0) errors.push(file+' is empty or not a file'); } catch { errors.push(file+' is missing'); } }
 try { JSON.parse(await fs.readFile(path.join(root,'asset_manifest.json'),'utf8')); } catch (error) { errors.push('asset_manifest.json is invalid: '+error.message); }
@@ -54,5 +54,24 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') errors.push('South Beach LOD2 GeoJSON is invalid: ' + error.message);
 }
+
+try {
+  const streetPath = path.join(root, 'assets/geo/south-beach-streets.geojson');
+  const streetStat = await fs.stat(streetPath);
+  if (streetStat.isFile() && streetStat.size > 0) {
+    const streets = JSON.parse(await fs.readFile(streetPath, 'utf8'));
+    if (streets.type !== 'FeatureCollection' || !Array.isArray(streets.features)) {
+      errors.push('Miami-Dade street data is not a valid FeatureCollection');
+    } else if (streets.features.some((feature) =>
+      !['LineString', 'MultiLineString'].includes(feature?.geometry?.type) ||
+      !Array.isArray(feature.geometry.coordinates) || !feature.geometry.coordinates.length
+    )) {
+      errors.push('Miami-Dade street data contains invalid or unsupported centerline geometry');
+    }
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') errors.push('Miami-Dade street GeoJSON is invalid: ' + error.message);
+}
+
 if (errors.length) { for (const error of errors) console.error('[validation error] '+error); process.exitCode=1; }
 else console.log('[validation] required source files and JSON manifest are valid');
