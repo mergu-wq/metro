@@ -9,4 +9,4 @@
     "test": "node scripts/validate-assets.mjs",
     "test:geo": "node scripts/fetch-miami-geo.mjs && node scripts/fetch-miami-lod2.mjs && node scripts/audit-miami-heights.mjs && node scripts/validate-miami-lod2.mjs"
   }
-}\n
+}

@@ -15,4 +15,5 @@ jobs:
         with:
           node-version: 20
       - run: npm run check
-      - run: npm test\n      - run: npm run test:geo
+      - run: npm test
+      - run: npm run test:geo
