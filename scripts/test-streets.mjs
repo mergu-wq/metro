@@ -17,9 +17,9 @@ assert.ok(Math.abs(offset[1].z - 4) < 1e-6);
 const ribbon = buildStreetRibbon([
   { x: 0, z: 0 }, { x: 10, z: 0 }, { x: 10, z: 10 }
 ], 5, 0.02);
-assert.equal(ribbon.positions.length, 12);
-assert.equal(ribbon.uvs.length, 8);
-assert.equal(ribbon.indices.length, 6);
+assert.equal(ribbon.positions.length, 18);
+assert.equal(ribbon.uvs.length, 12);
+assert.equal(ribbon.indices.length, 12);
 assert.equal(ribbon.length, 20);
 assert.ok(ribbon.positions.every(Number.isFinite));
 assert.ok(ribbon.indices.every((index) => index >= 0 && index < 6));
