@@ -1,27 +1,85 @@
 {
   "project": "MIAMI — After Hours",
-  "slice": "South Beach / Ocean Drive inspired fictional block",
+  "slice": "South Beach-inspired original playable block",
   "engine": "Three.js WebGLRenderer + Rapier 3D physics",
-  "assetPolicy": "Free assets only; downloaded during build when available",
+  "assetPolicy": "Free assets only; pulled during Vercel build if upstream sources respond",
   "models": [
-    {"file":"art-deco-apartment-building.glb","source":"Mint free 3D models","license":"CC0","role":"Art Deco building shell"},
-    {"file":"art-deco-house.glb","source":"Mint free 3D models","license":"CC0","role":"Low-rise Art Deco building"},
-    {"file":"art-deco-skyscraper.glb","source":"Mint free 3D models","license":"CC0","role":"District skyline building"},
-    {"file":"palm-tree.glb","source":"Mint free 3D models","license":"CC0","role":"Instanced tropical vegetation"},
-    {"file":"realistic-modern-car.glb","source":"Mint free 3D models","license":"CC0","role":"Player vehicle and traffic"},
-    {"file":"walking-pedestrian-man.glb","source":"Mint free 3D models","license":"CC0","role":"Pedestrian visual (static mesh pending rigged animation) "}
+    {
+      "file": "art-deco-apartment-building.glb",
+      "source": "Mint",
+      "license": "CC0",
+      "role": "Generic Art Deco facade asset"
+    },
+    {
+      "file": "art-deco-house.glb",
+      "source": "Mint",
+      "license": "CC0",
+      "role": "Generic low-rise Art Deco shell"
+    },
+    {
+      "file": "art-deco-skyscraper.glb",
+      "source": "Mint",
+      "license": "CC0",
+      "role": "Generic skyline building"
+    },
+    {
+      "file": "palm-tree.glb",
+      "source": "Mint",
+      "license": "CC0",
+      "role": "Instanced tropical vegetation"
+    },
+    {
+      "file": "realistic-modern-car.glb",
+      "source": "Mint",
+      "license": "CC0",
+      "role": "Drivable car visual and simple traffic clones"
+    },
+    {
+      "file": "walking-pedestrian-man.glb",
+      "source": "Mint",
+      "license": "CC0",
+      "role": "Downloaded for a later pedestrian animation pass; not placed yet"
+    }
   ],
   "materials": [
-    {"name":"Asphalt001_1K-JPG","source":"ambientCG","license":"CC0","maps":["Color","NormalGL","Roughness","AmbientOcclusion"]},
-    {"name":"Concrete047A_1K-JPG","source":"ambientCG","license":"CC0","maps":["Color","NormalGL","Roughness","AmbientOcclusion"]}
+    {
+      "name": "Asphalt001_1K-JPG",
+      "source": "ambientCG",
+      "license": "CC0",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
+    },
+    {
+      "name": "Concrete047A_1K-JPG",
+      "source": "ambientCG",
+      "license": "CC0",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness",
+        "AmbientOcclusion"
+      ]
+    }
   ],
   "runtimeDependencies": [
-    {"name":"Three.js","version":"0.180.0","delivery":"jsDelivr ESM"},
-    {"name":"Rapier 3D compat","version":"0.19.3","delivery":"jsDelivr ESM"}
+    {
+      "name": "Three.js",
+      "version": "0.180.0",
+      "delivery": "jsDelivr ESM"
+    },
+    {
+      "name": "Rapier 3D compat",
+      "version": "0.19.3",
+      "delivery": "jsDelivr ESM"
+    }
   ],
   "notes": [
-    "The Miami layout is a small original gameplay slice, not a complete city-scale reconstruction.",
-    "The building and vehicle models are generic CC0 assets, not surveyed copies of named Miami properties.",
-    "If a third-party download endpoint is unavailable during deployment, its model is reported as missing; the project does not replace it with a fake cube."
+    "The district block is not yet geographically aligned to surveyed Miami streets.",
+    "Generic model assets are not photogrammetric copies of named Miami buildings.",
+    "NPC asset is not yet wired into gameplay and no skeletal NPC animation is claimed.",
+    "Missing downloads are not silently replaced by placeholder building geometry."
   ]
 }

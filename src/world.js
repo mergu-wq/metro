@@ -22,7 +22,7 @@ function loadPbr(prefix, repeatX, repeatY) {
     color: load("color", THREE.SRGBColorSpace),
     normal: load("normal"),
     roughness: load("roughness"),
-    ao: load("ao")
+    ao: prefix === "concrete" ? load("ao") : null
   };
 }
 function addRoadMark(scene, x, z, width, depth, material) {
@@ -193,13 +193,13 @@ export async function createWorld(scene, physics, onStatus) {
   onStatus("Licensed Art Deco GLB architecture loading…");
   const buildings = [
     { x: -78, z: -28, name: "art-deco-apartment-building.glb", h: 24, w: 18, d: 12, yaw: 0 },
-    { x: -45, z: -31, name: "art-deco-house.glb", h: 15, w: 17, d: 13, yaw: Math.PI },
+    { x: -45, z: -31, name: "art-deco-house.glb", h: 15, w: 23, d: 17, yaw: Math.PI },
     { x: -10, z: -30, name: "art-deco-apartment-building.glb", h: 28, w: 19, d: 13, yaw: 0 },
-    { x: 29, z: -32, name: "art-deco-house.glb", h: 16, w: 16, d: 13, yaw: Math.PI },
+    { x: 29, z: -32, name: "art-deco-house.glb", h: 16, w: 23, d: 17, yaw: Math.PI },
     { x: 69, z: -34, name: "art-deco-skyscraper.glb", h: 62, w: 21, d: 17, yaw: 0 },
-    { x: -66, z: 31, name: "art-deco-house.glb", h: 16, w: 16, d: 12, yaw: Math.PI },
+    { x: -66, z: 31, name: "art-deco-house.glb", h: 16, w: 23, d: 17, yaw: Math.PI },
     { x: -31, z: 30, name: "art-deco-apartment-building.glb", h: 26, w: 19, d: 14, yaw: 0 },
-    { x: 8, z: 31, name: "art-deco-house.glb", h: 15, w: 16, d: 12, yaw: Math.PI },
+    { x: 8, z: 31, name: "art-deco-house.glb", h: 15, w: 23, d: 17, yaw: Math.PI },
     { x: 43, z: 32, name: "art-deco-apartment-building.glb", h: 30, w: 20, d: 13, yaw: 0 }
   ];
   const buildingResults = await Promise.allSettled(buildings.map((spec) =>
@@ -225,20 +225,15 @@ export async function createWorld(scene, physics, onStatus) {
   sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.14, -78); scene.add(sea);
 
   onStatus("Vehicle and evidence objects…");
-  let vehicle = null;
-  let vehicleMesh = null;
+  let vehicle = null, vehicleMesh = null;
   try {
     const carGltf = await loadGLB("realistic-modern-car.glb");
     vehicleMesh = carGltf.scene;
     normalizeModel(vehicleMesh, 1.55);
-    vehicleMesh.position.set(-8, 0, 5.4);
-    vehicleMesh.rotation.y = Math.PI;
-    vehicleMesh.traverse((child) => {
-      if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
-    });
+    vehicleMesh.position.set(-8, 0, 5.4); vehicleMesh.rotation.y = Math.PI;
+    vehicleMesh.traverse((child) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
     scene.add(vehicleMesh);
-    const bodyParts = createVehicleBody(physics, -8, 5.4);
-    vehicle = { ...bodyParts, mesh: vehicleMesh, yaw: Math.PI, speed: 0, length: 4.3 };
+    vehicle = { ...createVehicleBody(physics, -8, 5.4), mesh: vehicleMesh, yaw: Math.PI, speed: 0, length: 4.3 };
   } catch (error) { console.warn("[vehicle asset]", error); }
 
   const traffic = [];
@@ -249,16 +244,13 @@ export async function createWorld(scene, physics, onStatus) {
     scene.add(car);
     traffic.push({ mesh: car, x: car.position.x, z: car.position.z, dir: i === 0 ? 1 : -1, phase: i * 0.45 });
   }
-
   const interactables = addEvidence(scene, [
     { x: 14, z: 6.8, title: "Saltwater Photograph", description: "Sahilde ıslanmış bir fotoğraf. Köşesinde Solana Hotel mührü var." },
     { x: 43, z: -6.8, title: "Recovered Camera Card", description: "Kırılmış güvenlik kamerasının kartı. Son kayıtta beyaz bir sedan görünüyor." },
     { x: 83, z: 6.8, title: "The Room Key", description: "Anahtar kartın arkasında el yazısıyla 904 yazıyor." }
   ]);
-
   return {
-    playerSpawn: { x: -14, z: 7.5 },
-    vehicle, traffic, interactables, lamps, buildingsLoaded,
+    playerSpawn: { x: -14, z: 7.5 }, vehicle, traffic, interactables, lamps, buildingsLoaded,
     palmsLoaded: palmInstances.length > 0,
     update(dt, elapsed) {
       for (const car of traffic) {
