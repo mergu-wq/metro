@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
+import { enhanceModelMaterials, enhancePhotorealMaterial, setPhotorealWetness } from "./photorealism.js";
 import { addGround, addStaticBuildingBox, addStaticTrimesh, createVehicleBody } from "./physics.js";
 import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGround } from "./geo-projection.js";
 import { buildStreetRibbon, cleanStreetPath, offsetStreetPath, createPavementEdgeIndex, samplePavementEdgeWidths, offsetStreetPathByWidths, buildPavementRibbon } from "./street-network.js";
@@ -81,12 +82,7 @@ async function addBuilding(scene, physics, spec, name, targetHeight) {
   const root = gltf.scene;
   const bounds = normalizeModel(root, targetHeight);
   root.position.x = spec.x; root.position.z = spec.z; root.rotation.y = spec.yaw || 0;
-  root.traverse((child) => {
-    if (child.isMesh) {
-      child.castShadow = true; child.receiveShadow = true;
-      if (child.material) child.material = child.material.clone();
-    }
-  });
+  enhanceModelMaterials(root, "facade");
   scene.add(root);
   const size = new THREE.Vector3(); bounds.getSize(size);
   addStaticBuildingBox(physics, spec.x, spec.z, spec.width || Math.max(8, size.x * 0.9),
@@ -480,15 +476,20 @@ function addNauticalPorthole(scene, face, seed) {
     .addScaledVector(face.basisU, centerU)
     .addScaledVector(face.basisV, centerV)
     .addScaledVector(face.normal, 0.12);
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.46, 28),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x284c58, metalness: 0.035, roughness: 0.13, ior: 1.48,
-      clearcoat: 0.94, clearcoatRoughness: 0.09, side: THREE.DoubleSide
-    }));
+  const glassMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x284c58, metalness: 0.025, roughness: 0.16, ior: 1.48,
+    clearcoat: 0.96, clearcoatRoughness: 0.085, side: THREE.DoubleSide,
+    envMapIntensity: 1.65
+  });
+  enhancePhotorealMaterial(glassMaterial, { kind: "glass", environmentIntensity: 1.65 });
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.46, 32), glassMaterial);
   glass.position.copy(center); glass.quaternion.copy(quaternion);
   glass.name = "Streamline Moderne porthole glazing"; scene.add(glass);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.075, 10, 36),
-    new THREE.MeshStandardMaterial({ color: 0xb5a27e, metalness: 0.72, roughness: 0.3 }));
+  const rimMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xb5a27e, metalness: 0.82, roughness: 0.28, clearcoat: 0.42, envMapIntensity: 1.25
+  });
+  enhancePhotorealMaterial(rimMaterial, { kind: "metal", environmentIntensity: 1.25 });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.075, 12, 48), rimMaterial);
   rim.position.copy(center).addScaledVector(face.normal, 0.045);
   rim.quaternion.copy(quaternion); scene.add(rim);
 }
@@ -534,6 +535,26 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
       new THREE.Vector2(window.left, window.bottom), new THREE.Vector2(window.right, window.bottom),
       new THREE.Vector2(window.right, window.top), new THREE.Vector2(window.left, window.top)
     ], planeOrigin, basisU, basisV, normal, positions, uvs, 0.036);
+
+    // Stable per-building window occupancy gives the night skyline depth without lighting every pane.
+    const lightHash = (Math.imul((detailContext?.seed || 0) ^ (window.floor * 73856093) ^ (window.bay * 19349663), 2654435761) >>> 0) % 17;
+    if (lightHash < 2 && detailContext?.litWindowPositions) {
+      const insetX = Math.min(0.105, (window.right - window.left) * 0.12);
+      const insetY = Math.min(0.11, (window.top - window.bottom) * 0.1);
+      const litQuad = [
+        new THREE.Vector2(window.left + insetX, window.bottom + insetY),
+        new THREE.Vector2(window.right - insetX, window.bottom + insetY),
+        new THREE.Vector2(window.right - insetX, window.top - insetY),
+        new THREE.Vector2(window.left + insetX, window.top - insetY)
+      ];
+      const before = detailContext.litWindowPositions.length;
+      pushLod2DetailQuad(litQuad, planeOrigin, basisU, basisV, normal,
+        detailContext.litWindowPositions, detailContext.litWindowUvs, 0.069);
+      const glow = new THREE.Color(lightHash === 0 ? 0xffd49e : 0xffedc8);
+      for (let vertex = 0; vertex < (detailContext.litWindowPositions.length - before) / 3; vertex++) {
+        detailContext.litWindowColors.push(glow.r, glow.g, glow.b);
+      }
+    }
 
     const frameQuads = [
       [frameBounds[0], frameBounds[1], new THREE.Vector2(window.frameRight, window.bottom), new THREE.Vector2(window.frameLeft, window.bottom)],
@@ -582,6 +603,15 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
           detailContext.balconyPositions, detailContext.balconyUvs,
           window.balconyDepth || design?.balconyDepth || 0.76);
       }
+      // Tempered glass infill sits inside the existing rail frame and keeps the original balcony geometry.
+      const glassPanel = [
+        new THREE.Vector2(left + 0.075, floor + 0.32),
+        new THREE.Vector2(right - 0.075, floor + 0.32),
+        new THREE.Vector2(right - 0.075, floor + 0.88),
+        new THREE.Vector2(left + 0.075, floor + 0.88)
+      ];
+      pushLod2DetailQuad(glassPanel, planeOrigin, basisU, basisV, normal,
+        detailContext.balconyGlassPositions, detailContext.balconyGlassUvs, 0.32);
     }
 
     // A recessed transom / paired-door treatment differentiates Ocean Drive hotel and retail ground floors.
@@ -877,9 +907,11 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     const detailContext = {
       style, seed, design,
       windowPositions: [], windowUvs: [],
+      litWindowPositions: [], litWindowUvs: [], litWindowColors: [],
       trimPositions: [], trimUvs: [],
       awningPositions: [], awningUvs: [],
       balconyPositions: [], balconyUvs: [],
+      balconyGlassPositions: [], balconyGlassUvs: [],
       architecturalPositions: [], architecturalUvs: [],
       specialGroup: new THREE.Group(),
       signFace: null
@@ -910,8 +942,11 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     if (!detailChunks.has(chunkKey)) {
       detailChunks.set(chunkKey, {
         centerX: 0, centerZ: 0, buildingCount: 0,
-        windowPositions: [], windowUvs: [], trimPositions: [], trimUvs: [],
+        windowPositions: [], windowUvs: [],
+        litWindowPositions: [], litWindowUvs: [], litWindowColors: [],
+        trimPositions: [], trimUvs: [],
         awningPositions: [], awningUvs: [], balconyPositions: [], balconyUvs: [],
+        balconyGlassPositions: [], balconyGlassUvs: [],
         architecturalPositions: [], architecturalUvs: [],
         specialGroup: new THREE.Group()
       });
@@ -921,9 +956,9 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     chunk.centerZ += centerZ;
     chunk.buildingCount++;
     for (const key of [
-      "windowPositions", "windowUvs", "trimPositions", "trimUvs",
+      "windowPositions", "windowUvs", "litWindowPositions", "litWindowUvs", "litWindowColors", "trimPositions", "trimUvs",
       "awningPositions", "awningUvs", "balconyPositions", "balconyUvs",
-      "architecturalPositions", "architecturalUvs"
+      "balconyGlassPositions", "balconyGlassUvs", "architecturalPositions", "architecturalUvs"
     ]) appendNumeric(chunk[key], detailContext[key]);
 
     const facadeName = tags.name || historicFeature?.properties?.Name || "";
@@ -952,17 +987,41 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   if (!loaded || !shellPositions.length) throw new Error("No usable Z-enabled LOD2 building faces were converted");
   const rooftopCount = addRooftopEquipment(scene, rooftopPlacements);
   const detailLodChunks = [];
+  const litWindowMeshes = [];
   const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x6b8d99, metalness: 0.025, roughness: 0.12,
-    clearcoat: 0.96, clearcoatRoughness: 0.085, ior: 1.48,
-    emissive: 0x071821, emissiveIntensity: 0.11, side: THREE.DoubleSide
+    color: 0x718c9a, metalness: 0.025, roughness: 0.145,
+    clearcoat: 1.0, clearcoatRoughness: 0.075, ior: 1.48,
+    reflectivity: 0.92, envMapIntensity: 1.72,
+    emissive: 0x04101a, emissiveIntensity: 0.035,
+    side: THREE.DoubleSide
   });
-  const trimMaterial = new THREE.MeshStandardMaterial({
-    color: 0xb9a17f, metalness: 0.34, roughness: 0.52, side: THREE.DoubleSide
+  enhancePhotorealMaterial(glassMaterial, { kind: "glass", environmentIntensity: 1.72 });
+  const trimMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xb9a17f, metalness: 0.76, roughness: 0.34,
+    clearcoat: 0.48, clearcoatRoughness: 0.24, side: THREE.DoubleSide, envMapIntensity: 1.24
   });
-  const detailMaterial = new THREE.MeshStandardMaterial({
-    color: 0xd0c2a7, metalness: 0.28, roughness: 0.58, side: THREE.DoubleSide
+  enhancePhotorealMaterial(trimMaterial, { kind: "metal", environmentIntensity: 1.24 });
+  const awningMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xc9bda8, metalness: 0.025, roughness: 0.78,
+    clearcoat: 0.12, clearcoatRoughness: 0.68, side: THREE.DoubleSide
   });
+  enhancePhotorealMaterial(awningMaterial, { kind: "facade", environmentIntensity: 0.78 });
+  const balconyMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x46565b, metalness: 0.82, roughness: 0.32,
+    clearcoat: 0.48, clearcoatRoughness: 0.2, side: THREE.DoubleSide, envMapIntensity: 1.32
+  });
+  enhancePhotorealMaterial(balconyMaterial, { kind: "metal", environmentIntensity: 1.32 });
+  const detailMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xd0c2a7, metalness: 0.035, roughness: 0.82,
+    clearcoat: 0.12, clearcoatRoughness: 0.68, side: THREE.DoubleSide
+  });
+  enhancePhotorealMaterial(detailMaterial, { kind: "facade", environmentIntensity: 0.78 });
+  const balconyGlassMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x88adb5, metalness: 0.015, roughness: 0.13, ior: 1.48,
+    clearcoat: 1.0, clearcoatRoughness: 0.075, envMapIntensity: 1.62,
+    transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide
+  });
+  enhancePhotorealMaterial(balconyGlassMaterial, { kind: "glass", environmentIntensity: 1.62 });
   for (const [key, chunk] of detailChunks) {
     chunk.centerX /= Math.max(1, chunk.buildingCount);
     chunk.centerZ /= Math.max(1, chunk.buildingCount);
@@ -982,16 +1041,27 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
       base.add(windows);
     }
     addBatchedArchitectureMesh(base, chunk.trimPositions, chunk.trimUvs,
-      "Chunk-batched warm metal window frames, mullions and floor friezes", trimMaterial);
-    const finePositions = [], fineUvs = [];
-    appendNumeric(finePositions, chunk.awningPositions);
-    appendNumeric(fineUvs, chunk.awningUvs);
-    appendNumeric(finePositions, chunk.balconyPositions);
-    appendNumeric(fineUvs, chunk.balconyUvs);
-    appendNumeric(finePositions, chunk.architecturalPositions);
-    appendNumeric(fineUvs, chunk.architecturalUvs);
-    addBatchedArchitectureMesh(fine, finePositions, fineUvs,
-      "Chunk-batched projecting eyebrows, balconies, vertical piers and stepped crowns", detailMaterial);
+      "Chunk-batched reflective champagne-metal window frames and mullions", trimMaterial);
+    addBatchedArchitectureMesh(fine, chunk.awningPositions, chunk.awningUvs,
+      "Chunk-batched concrete sunshade eyebrows and entrance surrounds", awningMaterial);
+    addBatchedArchitectureMesh(fine, chunk.balconyPositions, chunk.balconyUvs,
+      "Chunk-batched dark anodized balcony rails and metalwork", balconyMaterial);
+    addBatchedArchitectureMesh(fine, chunk.balconyGlassPositions, chunk.balconyGlassUvs,
+      "Chunk-batched transparent balcony safety glass infill", balconyGlassMaterial);
+    addBatchedArchitectureMesh(fine, chunk.architecturalPositions, chunk.architecturalUvs,
+      "Chunk-batched limestone piers, podium bands and stepped Deco crowns", detailMaterial);
+    if (chunk.litWindowPositions.length) {
+      const glowGeometry = createLod2Geometry(chunk.litWindowPositions, chunk.litWindowUvs, chunk.litWindowColors);
+      const glowMaterial = new THREE.MeshBasicMaterial({
+        color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.74,
+        toneMapped: false, depthWrite: false, side: THREE.DoubleSide
+      });
+      const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+      glow.name = "Batched warm interior light visible through selected hotel windows";
+      glow.renderOrder = 2;
+      base.add(glow);
+      litWindowMeshes.push(glow);
+    }
     fine.add(chunk.specialGroup);
     root.add(base, fine);
     root.userData.detailLodCenter = { x: chunk.centerX, z: chunk.centerZ };
@@ -1008,10 +1078,12 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
 
   const geometry = createLod2Geometry(shellPositions, shellUvs, shellColors);
   const facade = loadPbr("facade", 1, 1);
-  const shellMaterial = new THREE.MeshStandardMaterial({
+  const shellMaterial = new THREE.MeshPhysicalMaterial({
     map: facade.color, normalMap: facade.normal, roughnessMap: facade.roughness,
-    color: 0xe1d6c6, vertexColors: true, roughness: 0.84, metalness: 0.015, side: THREE.DoubleSide
+    color: 0xe1d6c6, vertexColors: true, roughness: 0.84, metalness: 0.012,
+    clearcoat: 0.08, clearcoatRoughness: 0.72, side: THREE.DoubleSide
   });
+  enhancePhotorealMaterial(shellMaterial, { kind: "facade", environmentIntensity: 0.72 });
   const mesh = new THREE.Mesh(geometry, shellMaterial);
   mesh.name = "Miami-Dade LOD2 building shells with real county geometry";
   mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
@@ -1019,12 +1091,13 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   if (roofPositions.length) {
     const roofGeometry = createLod2Geometry(roofPositions, roofUvs, roofColors);
     const roofMaps = loadPbr("concrete", 1, 1);
-    const roofMaterial = new THREE.MeshStandardMaterial({
+    const roofMaterial = new THREE.MeshPhysicalMaterial({
       map: roofMaps.color, normalMap: roofMaps.normal, roughnessMap: roofMaps.roughness,
-      aoMap: roofMaps.ao, aoMapIntensity: 0.58,
-      color: 0xc9c0b0, vertexColors: true, roughness: 0.9, metalness: 0.015,
-      side: THREE.DoubleSide
+      aoMap: roofMaps.ao, aoMapIntensity: 0.72,
+      color: 0xc9c0b0, vertexColors: true, roughness: 0.9, metalness: 0.012,
+      clearcoat: 0.035, clearcoatRoughness: 0.82, side: THREE.DoubleSide
     });
+    enhancePhotorealMaterial(roofMaterial, { kind: "roof", environmentIntensity: 0.64 });
     const roofMesh = new THREE.Mesh(roofGeometry, roofMaterial);
     roofMesh.name = "LOD2 roofs with separate concrete PBR";
     roofMesh.castShadow = true; roofMesh.receiveShadow = true; scene.add(roofMesh);
@@ -1040,6 +1113,13 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     count: loaded, ids, bounds: lod2Bounds, lidarCount, planimetricCount,
     triangleCount, osmMatched, hotelMatched, historicMatched, rooftopCount,
     detailLodChunks,
+    setDayEnvironment(isDay) {
+      litWindowMeshes.forEach((mesh) => { mesh.visible = !isDay; });
+    },
+    setWetness(amount) {
+      setPhotorealWetness(shellMaterial, amount);
+      if (roofPositions.length) setPhotorealWetness(scene.getObjectByName("LOD2 roofs with separate concrete PBR")?.material, amount * 0.2);
+    },
     updateDetailLod(position, force = false) {
       updateFacadeDetailLods(detailLodChunks, position, force);
     }
@@ -2174,34 +2254,44 @@ export async function createWorld(scene, physics, onStatus) {
   const deck = loadPbr("deck", 4, 92);
   const sandMaps = loadPbr("sand", 38, 190);
   const metalMaps = loadPbr("metal", 2, 2);
-  const metalMaterial = new THREE.MeshStandardMaterial({
+  const metalMaterial = new THREE.MeshPhysicalMaterial({
     map: metalMaps.color, normalMap: metalMaps.normal, roughnessMap: metalMaps.roughness,
     metalnessMap: metalMaps.metalness, aoMap: metalMaps.ao,
     bumpMap: metalMaps.displacement, bumpScale: 0.012,
-    color: 0xc7cecb, metalness: 0.84, roughness: 0.48
+    color: 0xc7cecb, metalness: 0.84, roughness: 0.48,
+    clearcoat: 0.24, clearcoatRoughness: 0.34, envMapIntensity: 1.24
   });
+  enhancePhotorealMaterial(metalMaterial, { kind: "metal", environmentIntensity: 1.24 });
   const asphaltMaterial = new THREE.MeshPhysicalMaterial({
     map: asphalt.color, normalMap: asphalt.normal, roughnessMap: asphalt.roughness,
     aoMap: asphalt.ao, bumpMap: asphalt.displacement, bumpScale: 0.008,
-    roughness: 0.72, metalness: 0.03, color: 0x92999a,
-    clearcoat: 0.06, clearcoatRoughness: 0.62
+    roughness: 0.72, metalness: 0.025, color: 0x92999a,
+    clearcoat: 0.08, clearcoatRoughness: 0.62, envMapIntensity: 0.78
   });
-  const concreteMaterial = new THREE.MeshStandardMaterial({
+  enhancePhotorealMaterial(asphaltMaterial, { kind: "pavement", environmentIntensity: 0.78 });
+  const concreteMaterial = new THREE.MeshPhysicalMaterial({
     map: concrete.color, normalMap: concrete.normal, roughnessMap: concrete.roughness,
-    aoMap: concrete.ao, roughness: 0.86, metalness: 0.0, color: 0xb1ada3
+    aoMap: concrete.ao, aoMapIntensity: 0.78, roughness: 0.86, metalness: 0.0,
+    color: 0xb1ada3, clearcoat: 0.035, clearcoatRoughness: 0.82, envMapIntensity: 0.62
   });
-  const sidewalkMaterial = new THREE.MeshStandardMaterial({
+  enhancePhotorealMaterial(concreteMaterial, { kind: "roof", environmentIntensity: 0.62 });
+  const sidewalkMaterial = new THREE.MeshPhysicalMaterial({
     map: pavers.color, normalMap: pavers.normal, roughnessMap: pavers.roughness,
-    roughness: 0.9, metalness: 0.01, color: 0xe0ddd4
+    roughness: 0.9, metalness: 0.008, color: 0xe0ddd4,
+    clearcoat: 0.025, clearcoatRoughness: 0.84, envMapIntensity: 0.72
   });
-  const deckMaterial = new THREE.MeshStandardMaterial({
+  enhancePhotorealMaterial(sidewalkMaterial, { kind: "pavement", environmentIntensity: 0.72 });
+  const deckMaterial = new THREE.MeshPhysicalMaterial({
     map: deck.color, normalMap: deck.normal, roughnessMap: deck.roughness,
-    roughness: 0.86, metalness: 0.01, color: 0xe1d1b4
+    roughness: 0.86, metalness: 0.008, color: 0xe1d1b4,
+    clearcoat: 0.035, clearcoatRoughness: 0.78, envMapIntensity: 0.58
   });
+  enhancePhotorealMaterial(deckMaterial, { kind: "pavement", environmentIntensity: 0.58 });
   const sandMaterial = new THREE.MeshStandardMaterial({
     map: sandMaps.color, normalMap: sandMaps.normal, roughnessMap: sandMaps.roughness,
     roughness: 0.98, metalness: 0.0, color: 0xe5d4ad
   });
+  enhancePhotorealMaterial(sandMaterial, { kind: "pavement", environmentIntensity: 0.42 });
   const fallbackStreetGroup = new THREE.Group();
   fallbackStreetGroup.name = "Hand-authored street fallback — hidden when county centerlines load";
   scene.add(fallbackStreetGroup);
@@ -2354,7 +2444,7 @@ export async function createWorld(scene, physics, onStatus) {
     vehicleMesh = carGltf.scene;
     normalizeModel(vehicleMesh, 1.55);
     vehicleMesh.position.set(-8, 0, 5.4); vehicleMesh.rotation.y = Math.PI;
-    vehicleMesh.traverse((child) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
+    enhanceModelMaterials(vehicleMesh, "paint");
     scene.add(vehicleMesh);
     vehicle = { ...createVehicleBody(physics, -8, 5.4), mesh: vehicleMesh, yaw: Math.PI, speed: 0, length: 4.3 };
     for (const [index, placement] of (streetNetwork?.parkingPlacements || []).slice(0, 4).entries()) {
@@ -2401,6 +2491,7 @@ export async function createWorld(scene, physics, onStatus) {
     palmsLoaded: palmInstances.length > 0,
     setEnvironment(day, wet, weather = "clear") {
       beachDistrict.setEnvironment(day, wet, weather);
+      architectureStats.setDayEnvironment?.(day);
     },
     setWetness(enabled, amount = enabled ? 1 : 0) {
       const wet = THREE.MathUtils.clamp(amount, 0, 1);
@@ -2410,6 +2501,10 @@ export async function createWorld(scene, physics, onStatus) {
       sidewalkMaterial.roughness = THREE.MathUtils.lerp(0.9, 0.46, wet);
       deckMaterial.roughness = THREE.MathUtils.lerp(0.86, 0.4, wet);
       concreteMaterial.roughness = THREE.MathUtils.lerp(0.86, 0.5, wet);
+      for (const material of [asphaltMaterial, concreteMaterial, sidewalkMaterial, deckMaterial, sandMaterial]) {
+        setPhotorealWetness(material, wet);
+      }
+      architectureStats.setWetness?.(wet);
     },
     update(dt, elapsed, activeEvidenceIndex = -1, viewerPosition = null) {
       beachDistrict.update(elapsed);

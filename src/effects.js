@@ -344,6 +344,7 @@ export function createRain(scene, count = 1250) {
 export function setNightEnvironment(scene, keyLight, fillLight, lamps, isDay, weather = "clear") {
   const profile = createGraphicsProfile({ isDay, weather });
   const atmosphere = scene.userData.miamiAtmosphere;
+  scene.userData.miamiPhotorealEnvironment?.setDay(Boolean(isDay));
   const fogColor = isDay
     ? weather === "storm" ? 0x667d86 : weather === "mist" ? 0x9aaeb1 : 0x91aeb8
     : weather === "storm" ? 0x17232d : weather === "mist" ? 0x29383d : 0x111c2a;

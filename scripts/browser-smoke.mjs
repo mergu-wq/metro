@@ -59,14 +59,38 @@ try {
   const webgl = await page.evaluate(() => {
     const canvas = document.getElementById("view");
     const gl = canvas?.getContext("webgl2");
-    return gl ? {
+    if (!gl) return null;
+    const errors = [];
+    const names = {
+      1280: "INVALID_ENUM",
+      1281: "INVALID_VALUE",
+      1282: "INVALID_OPERATION",
+      1285: "OUT_OF_MEMORY",
+      1286: "INVALID_FRAMEBUFFER_OPERATION",
+      37442: "CONTEXT_LOST_WEBGL"
+    };
+    for (let index = 0; index < 24; index++) {
+      const code = gl.getError();
+      if (code === gl.NO_ERROR) break;
+      errors.push({ code, name: names[code] || "UNKNOWN_WEBGL_ERROR" });
+    }
+    return {
       version: gl.getParameter(gl.VERSION),
       renderer: gl.getParameter(gl.RENDERER),
-      error: gl.getError()
-    } : null;
+      errors,
+      contextLost: gl.isContextLost()
+    };
   });
   assert.ok(webgl, "WebGL 2 context must be available");
-  assert.equal(webgl.error, 0, "WebGL must have no pending error after scene startup");
+  if (webgl.errors.length) {
+    console.error("[browser graphics smoke] WebGL startup errors: " + JSON.stringify(webgl.errors));
+    console.error("[browser graphics smoke] browser console errors: " + JSON.stringify(consoleErrors));
+    console.error("[browser graphics smoke] page errors: " + JSON.stringify(pageErrors));
+  }
+  assert.equal(webgl.errors.length, 0,
+    "WebGL must have no pending error after scene startup: " + JSON.stringify({
+      errors: webgl.errors, contextLost: webgl.contextLost, consoleErrors, pageErrors
+    }));
 
   await page.locator("#start-btn").click();
   await page.evaluate(() => {

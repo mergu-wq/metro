@@ -7,10 +7,10 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 - First-person WASD movement, mouse look, sprint, crouch, jump and pointer-lock handling.
 - Rapier 3D dynamic capsule player body, ray-cast ground probing, fixed 60 Hz physics stepping, static building collision volumes and a drivable rigid-body car.
 - An expanded South Beach district built around Miami-Dade County street centerlines: asphalt road ribbons, offset sidewalks, pedestrian crossings, street-name signs, lamps, tropical planting and a longer Atlantic promenade.
-- Expanded county LOD2 building shells and 2018 footprint gap-fill, enriched by spatially matched Miami Beach parcel, historic-site, historic-district and OpenStreetMap metadata.
-- Hotel / Tropical Deco / commercial / residential / Streamline facade profiles with batched glazing, projecting concrete eyebrows, selected balcony slabs and railings, ground-floor entrance frames, historic property names and restrained nautical portholes.
+- Expanded county LOD2 building shells and 2018 footprint gap-fill, enriched by spatially matched Miami Beach parcel, historic-site, historic-district and OpenStreetMap metadata. The original county shells and all existing GLB models are preserved; a new code-driven photoreal surface pass adds weathered plaster, salt / rain runoff, roof mottling, physically shaded metalwork and night-window interiors.
+- Hotel / Tropical Deco / commercial / residential / Streamline facade profiles with batched glazing, projecting concrete eyebrows, selected balcony slabs and rails, ground-floor entrance frames, historic property names, restrained nautical portholes and deterministic warm-lit interior panes after dark.
 - Rooftop HVAC/service units batched as InstancedMesh, with mapped hotel and shop frontage metadata rather than invented brand signage.
-- Dedicated ambientCG PBR surfaces for asphalt, concrete, paving stones, weathered timber, beach sand and metallic street hardware; available color, normal, roughness, metalness, AO and surface-relief channels are wired into physically based materials.
+- Dedicated ambientCG PBR surfaces for asphalt, concrete, paving stones, weathered timber, beach sand and metallic street hardware; available color, normal, roughness, metalness, AO and surface-relief channels are wired into physically based materials. A procedural Miami skyline equirectangular environment gives glass, vehicle paint and metal a continuous local reflection source.
 - A Lummus Park coastal verge with instanced grass / sea-grape planting, InstancedMesh-batched umbrellas, loungers, bollards and street-light hardware, Ocean Drive cafe seating and curbside parked vehicles.
 - OpenStreetMap block passages, service alleys and mapped pocket-garden / green-space geometry, plus visible attribution to Miami-Dade County, City of Miami Beach and OpenStreetMap contributors.
 - Unified cinematic render chain: RenderPass → SSAO → thresholded emissive bloom → color grade / screen-space atmospheric light scattering → OutputPass, with ACES tone mapping at output. One directional key light owns the scene shadows; low-intensity hemisphere fill is controlled by the shared weather profile.
@@ -143,6 +143,18 @@ PBR material sets cover asphalt, concrete, facade plaster, stone paving, timber,
 One shared graphics profile controls clear, sea-mist, tropical-rain and storm presets. It drives key/fill illumination, fog, screen-space atmospheric scattering, precipitation, wind and Atlantic wave intensity. When the player accelerates, rain lines lean and lengthen with velocity; the camera eases its field of view wider with speed. Ocean waves are displaced on the GPU and pushed by the current weather wind.
 
 Planar reflection is now used by three small rain-only road puddles and by a 512px Atlantic scene-reflection capture sampled by the water shader. Bloom has a per-weather threshold and the cinema switch disables only the post-process grade; it does not remove world weather or physical material response. The atmospheric shafts are a screen-space approximation, not a full volumetric fog renderer. The current South Beach slice still has no modeled marina basin/harbor surface, so harbor reflection is outside this map coverage.
+
+## Procedural photoreal surface pass — v0.13.0
+
+This is a non-destructive rendering upgrade: county 2015 LOD2 building geometry, the 2018 footprint gap-fill, existing GLB buildings, the drivable vehicle, palms, street furniture and collision meshes remain in place. No existing model is replaced by a low-detail proxy.
+
+A new src/photorealism.js module creates paired procedural Miami day / night equirectangular skyline environments. Their soft sky, distant Art Deco / high-rise silhouettes and selected night windows are used as a continuous reflection source for the existing physical glass, chrome, balcony metal and vehicle paint. The visible atmospheric Sky remains separate.
+
+The existing LOD2 shell and roof materials now receive world-position-aware shader treatment: low-amplitude plaster grain, vertical runoff and salt staining, subtle lower-wall grime, weathered roof mottling, aggregate variation and wetness-linked roughness. The code modulates the existing CC0 albedo / normal / roughness maps rather than replacing them. Glass, champagne window frames, concrete brows / piers and dark balcony rails are separate physical materials with distinct metalness, clearcoat and reflection response.
+
+Facade panes also receive deterministic, batched warm interior light geometry on a subset of windows at night; those panes switch off in daylight and remain part of the existing facade LOD chunks. Generic GLB fallback buildings and vehicle materials are cloned and enhanced rather than discarded; named glass, rubber, paint and metal sub-materials get appropriate physical response.
+
+The shader weathering is deliberately subtle and is not a photograph: it is code-generated micro-variation and patina layered over the source geometry and CC0 material scans. The procedural skyline reflection is a local environment approximation, not captured Miami footage. This pass makes the existing LOD2 city materially richer, but it does not turn the county's 2015 geometry into true city-scale photographic facade scans or a finished AAA photogrammetry world.
 
 ## Surveyed road-edge integration — v0.10.0
 

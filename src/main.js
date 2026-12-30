@@ -7,6 +7,7 @@ import { createWorld } from "./world.js";
 import { createRenderPipeline, createRain, createWetPuddle, setNightEnvironment, createMiamiAtmosphere } from "./effects.js";
 import { normalizeEvidenceState, nextEvidenceIndex, recordEvidence, evidenceProgress } from "./investigation.js";
 import { createGraphicsProfile } from "./graphics-profile.js";
+import { createMiamiPhotorealEnvironment } from "./photorealism.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
@@ -26,6 +27,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x07121c);
 scene.fog = new THREE.FogExp2(0x101b27, 0.0026);
 createMiamiAtmosphere(scene);
+createMiamiPhotorealEnvironment(scene);
 const camera = new THREE.PerspectiveCamera(79, window.innerWidth / window.innerHeight, 0.08, 1000);
 camera.rotation.order = "YXZ";
 const fill = new THREE.HemisphereLight(0x9fb9bf, 0x1d2423, 0.13);
