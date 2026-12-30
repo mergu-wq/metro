@@ -4,7 +4,12 @@ import { MIAMI_MAP_ORIGIN, MIAMI_QUERY_EXTENT, MIAMI_GEOGRAPHIC_BOUNDS } from ".
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
 const endpointBase = "https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer";
-const bbox = MIAMI_GEOGRAPHIC_BOUNDS;
+const bbox = {
+  xmin: MIAMI_GEOGRAPHIC_BOUNDS.west,
+  ymin: MIAMI_GEOGRAPHIC_BOUNDS.south,
+  xmax: MIAMI_GEOGRAPHIC_BOUNDS.east,
+  ymax: MIAMI_GEOGRAPHIC_BOUNDS.north
+};
 const layers = [
   {
     id: 6,
