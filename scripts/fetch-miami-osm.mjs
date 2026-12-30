@@ -14,7 +14,7 @@ const query = `[out:json][timeout:55];
   way["tourism"~"hotel|motel|hostel|guest_house"](${box});
   way["shop"](${box});
   way["amenity"~"restaurant|cafe|bar|fast_food"](${box});
-  way["highway"~"service|footway|pedestrian|path|living_street"](${box});
+  way["highway"~"motorway|trunk|primary|secondary|tertiary|residential|unclassified|service|footway|pedestrian|path|living_street"](${box});
   way["leisure"~"garden|park"](${box});
   way["landuse"~"grass|meadow"](${box});
   way["natural"~"scrub|wood"](${box});
