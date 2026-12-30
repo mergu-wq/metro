@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fetchWithRetry } from "./lib/fetch-retry.mjs";
 import { MIAMI_MAP_ORIGIN, MIAMI_QUERY_EXTENT, MIAMI_WEB_MERCATOR_ENVELOPE } from "./lib/miami-extent.mjs";
+import { buildOsmStreetFallback } from "./lib/osm-street-fallback.mjs";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-streets.geojson");
@@ -77,14 +78,28 @@ try {
   await fs.mkdir(outputDir, { recursive: true });
   await fs.writeFile(outputFile, JSON.stringify(collection));
   console.log("[Miami streets] saved " + features.length + " real county street centerlines.");
-  if (!features.length) console.warn("[Miami streets] no county centerlines returned; the hand-authored street fallback remains active.");
+  if (features.length < 4) throw new Error("County street query returned fewer than four valid centerlines.");
 } catch (error) {
   console.warn("[Miami streets unavailable] " + error.message);
-  await fs.mkdir(outputDir, { recursive: true });
-  await fs.writeFile(outputFile, JSON.stringify({
-    type: "FeatureCollection",
-    name: "Miami-Dade street centerlines — unavailable",
-    metadata: { source: endpoint, error: error.message, bounds: envelope },
-    features
-  }));
+  const osmFile = path.join(outputDir, "south-beach-osm-urban.geojson");
+  try {
+    const osmCollection = JSON.parse(await fs.readFile(osmFile, "utf8"));
+    const fallback = buildOsmStreetFallback(osmCollection);
+    if (fallback.features.length < 4) {
+      throw new Error("OSM fallback returned fewer than four valid road-class line features.");
+    }
+    await fs.mkdir(outputDir, { recursive: true });
+    await fs.writeFile(outputFile, JSON.stringify(fallback));
+    console.warn("[Miami streets fallback] using " + fallback.features.length +
+      " OpenStreetMap highway ways; county widths and pavement edges are not claimed.");
+  } catch (fallbackError) {
+    console.warn("[Miami streets fallback unavailable] " + fallbackError.message);
+    await fs.mkdir(outputDir, { recursive: true });
+    await fs.writeFile(outputFile, JSON.stringify({
+      type: "FeatureCollection",
+      name: "Miami-Dade / OSM street centerlines — unavailable",
+      metadata: { source: endpoint, error: error.message, fallbackError: fallbackError.message, bounds: envelope },
+      features: []
+    }));
+  }
 }

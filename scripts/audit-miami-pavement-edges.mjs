@@ -38,7 +38,7 @@ for (const feature of streetCollection.features || []) {
     const points = localPath(line);
     if (points.length >= 2) {
       streetPaths.push({
-        name: String(feature.properties?.SNAME || feature.properties?.ST_NAME || "unnamed"),
+        name: String(feature.properties?.SNAME || feature.properties?.ST_NAME || feature.properties?.name || "unnamed"),
         points
       });
     }
@@ -46,7 +46,10 @@ for (const feature of streetCollection.features || []) {
 }
 
 if (!edgePaths.length) {
-  console.warn("[pavement-edge audit] no edge features; all streets will use centreline width fallback.");
+  const isOsmFallback = streetCollection.metadata?.fallbackSource === "OpenStreetMap";
+  console.warn("[pavement-edge audit] no county pavement-edge features; " +
+    (isOsmFallback ? "OSM fallback streets" : "all streets") +
+    " will use conservative centreline width estimates.");
 } else {
   const index = createPavementEdgeIndex(edgePaths, { cellSize: 32, searchRadius: 24 });
   const matched = [];
