@@ -385,15 +385,17 @@ async function loadUrbanContext() {
       return data?.type === "FeatureCollection" && Array.isArray(data.features) ? data : null;
     } catch { return null; }
   };
-  const [parcels, historicSites, osm] = await Promise.all([
+  const [parcels, historicSites, historicDistricts, osm] = await Promise.all([
     readCollection("south-beach-parcels.geojson"),
     readCollection("south-beach-historic-sites.geojson"),
+    readCollection("south-beach-historic-districts.geojson"),
     readCollection("south-beach-osm-urban.geojson")
   ]);
   const osmFeatures = osm?.features || [];
   const context = {
     parcels: prepareUrbanFeatures(parcels),
     historicSites: prepareUrbanFeatures(historicSites),
+    historicDistricts: prepareUrbanFeatures(historicDistricts),
     osmBuildings: prepareUrbanFeatures(osm).filter((entry) => {
       const tags = entry.feature.properties || {};
       return tags.building || tags.tourism || tags.shop || tags.amenity;
@@ -411,7 +413,8 @@ async function loadUrbanContext() {
     osmPoints: osmFeatures.filter((feature) => feature?.geometry?.type === "Point")
   };
   console.info("[South Beach urban context] " + context.parcels.length + " cadastral parcels, " +
-    context.historicSites.length + " historic sites, " + context.osmBuildings.length +
+    context.historicSites.length + " historic sites, " + context.historicDistricts.length +
+    " historic districts, " + context.osmBuildings.length +
     " OSM building / venue outlines, " + context.osmPaths.length + " block paths, " +
     context.openSpaces.length + " planted/open-space polygons and " +
     context.osmPoints.length + " mapped venue points.");
@@ -439,7 +442,7 @@ function addFacadeNameSign(scene, face, label, style = "hotel") {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  const width = THREE.MathUtils.clamp(text.length * 0.27, 2.2, Math.min(6.2, face.width * 0.7));
+  const width = THREE.MathUtils.clamp(text.length * 0.27, 1.8, Math.max(1.8, Math.min(6.2, face.width * 0.7)));
   const height = 0.76;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(width, height),
     new THREE.MeshStandardMaterial({
@@ -779,9 +782,10 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     const osmFeature = matchUrbanFeature(buildingBounds, urbanContext.osmBuildings, 0.22);
     const parcelFeature = matchUrbanFeature(buildingBounds, urbanContext.parcels, 0.24);
     const historicFeature = matchUrbanFeature(buildingBounds, urbanContext.historicSites, 0.28);
+    const districtFeature = matchUrbanFeature(buildingBounds, urbanContext.historicDistricts, 0.92);
     const tags = osmFeature?.properties || {};
     const parcel = parcelFeature?.properties || {};
-    const historic = historicFeature?.properties || {};
+    const historic = historicFeature?.properties || districtFeature?.properties || {};
     const style = classifyBuildingArchitecture(tags, parcel, historic);
     const seed = stableArchitectureSeed(properties.UNIQUEID || properties.OBJECTID || loaded);
     if (osmFeature) osmMatched++;
@@ -810,7 +814,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     }
     if (!featureTriangles) continue;
 
-    const facadeName = tags.name || historic.Name || historic.Hist_Site || "";
+    const facadeName = tags.name || historicFeature?.properties?.Name || "";
     if (detailContext.signFace && facadeName) {
       addFacadeNameSign(scene, detailContext.signFace, facadeName, style);
     }
@@ -1819,6 +1823,7 @@ export async function createWorld(scene, physics, onStatus) {
 
   let buildingsLoaded = 0;
   let buildingSource = "art-deco-fallback";
+  let architectureStats = { osmMatched: 0, hotelMatched: 0, historicMatched: 0, rooftopCount: 0 };
   let lod2UniqueIds = new Set();
   let lod2Bounds = [];
   let lod2Available = false;
@@ -1827,6 +1832,7 @@ export async function createWorld(scene, physics, onStatus) {
     buildingsLoaded += lod2.count;
     lod2UniqueIds = lod2.ids;
     lod2Bounds = lod2.bounds;
+    architectureStats = lod2;
     lod2Available = true;
     buildingSource = "miami-dade-lod2";
   } catch (error) {
@@ -1920,9 +1926,13 @@ export async function createWorld(scene, physics, onStatus) {
   ]);
   return {
     playerSpawn: { x: -14, z: 7.5 }, vehicle, traffic, interactables, lamps, buildingsLoaded, buildingSource,
-    namedBuildings: urbanContext.osmBuildings.length,
+    namedBuildings: architectureStats.osmMatched,
+    hotelMatches: architectureStats.hotelMatched,
+    historicBuildingMatches: architectureStats.historicMatched,
+    rooftopUnits: architectureStats.rooftopCount,
     parcelCount: urbanContext.parcels.length,
     historicSiteCount: urbanContext.historicSites.length,
+    historicDistrictCount: urbanContext.historicDistricts.length,
     mappedBlockPaths: blockDetails.paths,
     plantedCourtyards: blockDetails.openSpaces,
     streetCount: streetNetwork?.count || 0,
