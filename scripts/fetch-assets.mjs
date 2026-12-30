@@ -79,7 +79,8 @@ const materialSets = [
   ["PaintedPlaster017_1K-JPG.zip", "facade"],
   ["PavingStones144_1K-JPG.zip", "pavers"],
   ["Planks021_1K-JPG.zip", "deck"],
-  ["Ground055S_1K-JPG.zip", "sand"]
+  ["Ground055S_1K-JPG.zip", "sand"],
+  ["MetalPlates006_1K-JPG.zip", "metal"]
 ];
 for (const [archive, prefix] of materialSets) {
   try {
@@ -90,7 +91,9 @@ for (const [archive, prefix] of materialSets) {
       ["color", pick(["color"])],
       ["normal", pick(["normalgl"]) || pick(["normal"])],
       ["roughness", pick(["roughness"])],
-      ["ao", pick(["ambientocclusion"]) || pick(["ao"])]
+      ["metalness", pick(["metalness"])],
+      ["ao", pick(["ambientocclusion"]) || pick(["ao"])],
+      ["displacement", pick(["displacement"]) || pick(["height"])]
     ];
     for (const [type, file] of chosen) if (file) await fs.writeFile(path.join(materialDir, prefix + "-" + type + ".jpg"), file.bytes);
     if (!chosen.some((x) => x[1])) throw new Error("No texture maps found in archive");
