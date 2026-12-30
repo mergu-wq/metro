@@ -61,25 +61,7 @@ function addNeon(scene, x, y, z, label) {
   sign.position.z = 0.095; group.add(sign);
   group.position.set(x, y, z); scene.add(group);
 }
-function addNeon(scene, x, y, z, label) {
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.1, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0x101719, metalness: 0.4, roughness: 0.48 })));
-  const canvas = document.createElement("canvas");
-  canvas.width = 512; canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.font = "bold 64px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.shadowColor = "#ff6c9b"; ctx.shadowBlur = 24; ctx.fillStyle = "#ff8bb4";
-  ctx.fillText(label, 256, 64);
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.7, 0.82),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false }));
-  sign.position.z = 0.095; group.add(sign);
-  group.position.set(x, y, z); scene.add(group);
-  const glow = new THREE.PointLight(0xff4f93, 2.2, 8, 2);
-  glow.position.set(x, y, z + 1); scene.add(glow);
-}
+
 function normalizeModel(root, targetHeight) {
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(root);
@@ -1401,25 +1383,54 @@ function pointAlongStreet(points, distance) {
   return null;
 }
 
-function addStaticStreetLamp(scene, x, z, yaw = 0, lamps = []) {
+function addInstancedStreetLampBatch(scene, placements, lampGroups, metalMaterial) {
+  if (!placements.length) return null;
   const group = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: 0x263235, metalness: 0.68, roughness: 0.42 });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 5.4, 8), metal);
-  pole.position.y = 2.7; group.add(pole);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.065, 0.065), metal);
-  arm.position.set(0.38, 5.18, 0); group.add(arm);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.24), metal);
-  head.position.set(0.78, 5.14, 0); group.add(head);
-  const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.13),
-    new THREE.MeshBasicMaterial({ color: 0xffd2a0 }));
-  emitter.rotation.x = -Math.PI / 2; emitter.position.set(0.78, 5.07, 0); group.add(emitter);
-  group.position.set(x, 0, z); group.rotation.y = yaw; scene.add(group);
-  const light = new THREE.PointLight(0xffc98d, 1.05, 9.5, 2);
-  light.position.set(x + Math.cos(yaw) * 0.78, 4.95, z - Math.sin(yaw) * 0.78);
-  scene.add(light); lamps.push(light);
-  return light;
+  group.name = "Instanced South Beach street-light hardware";
+  const build = (geometry, material, transform, name, castShadow = true) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
+    mesh.name = name;
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    placements.forEach((placement, index) => {
+      dummy.position.set(placement.x, 0, placement.z);
+      dummy.rotation.set(0, placement.yaw || 0, 0);
+      dummy.scale.setScalar(1);
+      transform(dummy, placement);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+    return mesh;
+  };
+  build(new THREE.CylinderGeometry(0.055, 0.085, 5.4, 12, 6), metalMaterial,
+    (dummy) => { dummy.position.y = 2.7; },
+    "Instanced lamp poles with mapped metal PBR");
+  build(new THREE.BoxGeometry(0.9, 0.065, 0.065), metalMaterial,
+    (dummy) => { dummy.translateX(0.38); dummy.position.y = 5.18; },
+    "Instanced lamp arms");
+  build(new THREE.BoxGeometry(0.38, 0.12, 0.24), metalMaterial,
+    (dummy) => { dummy.translateX(0.78); dummy.position.y = 5.14; },
+    "Instanced lamp housings");
+  const emitterMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffc987, emissive: 0xffb56f, emissiveIntensity: 0.42,
+    roughness: 0.32, metalness: 0, side: THREE.DoubleSide
+  });
+  build(new THREE.PlaneGeometry(0.26, 0.13), emitterMaterial,
+    (dummy) => {
+      dummy.translateX(0.78);
+      dummy.position.y = 5.07;
+      dummy.rotation.order = "YXZ";
+      dummy.rotation.x = -Math.PI / 2;
+    },
+    "Instanced low-output street-lamp emitters", false);
+  scene.add(group);
+  lampGroups.push(group);
+  return group;
 }
-
 function addStreetNameSign(scene, x, z, name, yaw = 0) {
   if (!name || name.length > 34) return;
   const group = new THREE.Group();
