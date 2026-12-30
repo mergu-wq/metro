@@ -424,8 +424,9 @@ async function initialize() {
     world = await createWorld(scene, physics, setLoading);
     wetPuddle = createWetPuddle(scene);
     wetPuddle.setWetness(rainEnabled);
+    world.setWetness(rainEnabled);
     world.setEnvironment(isDay, rainEnabled);
-    setNightEnvironment(scene, sun, fill, world.lamps, false);
+    setNightEnvironment(scene, sun, fill, world.lamps, isDay);
     world.interactables.forEach((item) => {
       if (collected[item.index]) { item.collected = true; item.group.visible = false; }
     });
