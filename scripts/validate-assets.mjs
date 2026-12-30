@@ -22,9 +22,19 @@ try {
       if (!validFeature) errors.push('South Beach GeoJSON contains unsupported or empty building geometry');
       const hasHeightData = geo.features.some((feature) => {
         const props = feature.properties || {};
-        return Number(props.BLDG_HEIGHT) > 0 || Number(props.FLOORS) > 0;
+        return Number(props.HEIGHT) > 0 ||
+          Number(props.BLDG_HEIGHT) > 0 ||
+          Number(props.FLOORS) > 0;
       });
-      if (!hasHeightData) errors.push('South Beach GeoJSON has no usable building height/floor attributes');
+      // The county 2018 gap-fill layer can return footprints with null HEIGHT values.
+      // The height audit records this as inconclusive and the runtime deliberately uses
+      // 8.5m rather than guessing feet/metres. Treat that explicit fallback as valid data.
+      const hasSafeHeightFallback =
+        geo.metadata?.heightUnit === 'inconclusive' &&
+        String(geo.metadata?.heightUnitResolution || '').includes('8.5m fallback');
+      if (!hasHeightData && !hasSafeHeightFallback) {
+        errors.push('South Beach GeoJSON has no usable height/floor attributes and no audited 8.5m fallback');
+      }
     }
   }
 } catch (error) {
