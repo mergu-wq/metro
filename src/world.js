@@ -1431,11 +1431,11 @@ function addInstancedStreetLampBatch(scene, placements, lampGroups, metalMateria
   lampGroups.push(group);
   return group;
 }
-function addStreetNameSign(scene, x, z, name, yaw = 0) {
+function addStreetNameSign(scene, x, z, name, yaw = 0, metalMaterial = null) {
   if (!name || name.length > 34) return;
   const group = new THREE.Group();
-  const postMaterial = new THREE.MeshStandardMaterial({ color: 0x303d3d, metalness: 0.6, roughness: 0.4 });
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.25, 8), postMaterial);
+  const postMaterial = metalMaterial || new THREE.MeshStandardMaterial({ color: 0x303d3d, metalness: 0.6, roughness: 0.4 });
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.25, 8, 6), postMaterial);
   post.position.y = 1.62; group.add(post);
   const signCanvas = document.createElement("canvas");
   signCanvas.width = 512; signCanvas.height = 96;
@@ -1497,7 +1497,7 @@ function addOceanDriveCafeTerraces(scene, placements) {
   }
 }
 
-async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, onStatus) {
+async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, metalMaterial, onStatus) {
   const url = new URL("../assets/geo/south-beach-streets.geojson", import.meta.url);
   const response = await fetch(url, { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade county street centerlines unavailable (" + response.status + ")");
@@ -1506,7 +1506,7 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
     throw new Error("Miami-Dade street data is not a GeoJSON FeatureCollection");
   }
   const roadGeometries = [], sidewalkGeometries = [];
-  const lamps = [], cafePlacements = [], parkingPlacements = [];
+  const lamps = [], lampPlacements = [], cafePlacements = [], parkingPlacements = [];
   const pavementEdgePaths = [];
   let pavementEdgeFeatureCount = 0;
   let pavementEdgeIndex = null;
@@ -1675,11 +1675,11 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
       const x = sample.x + normal.x * offset * side;
       const z = sample.z + normal.z * offset * side;
       if (isMajor && lampCount < 12) {
-        addStaticStreetLamp(scene, x, z, Math.atan2(-sample.tangent.z, sample.tangent.x), lamps);
+        lampPlacements.push({ x, z, yaw: Math.atan2(-sample.tangent.z, sample.tangent.x) });
         lampCount++;
       }
       if (isMajor && signCount < 14 && index === 0) {
-        addStreetNameSign(scene, x + normal.x * 1.1, z + normal.z * 1.1, path.name);
+        addStreetNameSign(scene, x + normal.x * 1.1, z + normal.z * 1.1, path.name, 0, metalMaterial);
         signCount++;
       }
       if (treePlacements.length < 128 && index % 2 === 0 && !isMajor) {
@@ -1713,6 +1713,7 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
       }
     }
   }
+  addInstancedStreetLampBatch(scene, lampPlacements, lamps, metalMaterial);
   addOceanDriveCafeTerraces(scene, cafePlacements);
   console.info("[Miami streets] " + paths.length + " centerline segments, " +
     pavementEdgeMatchedRoads + " roads with 2022 pavement-edge width matches, " +
@@ -2066,6 +2067,13 @@ export async function createWorld(scene, physics, onStatus) {
   const pavers = loadPbr("pavers", 8, 7);
   const deck = loadPbr("deck", 4, 92);
   const sandMaps = loadPbr("sand", 38, 190);
+  const metalMaps = loadPbr("metal", 2, 2);
+  const metalMaterial = new THREE.MeshStandardMaterial({
+    map: metalMaps.color, normalMap: metalMaps.normal, roughnessMap: metalMaps.roughness,
+    metalnessMap: metalMaps.metalness, aoMap: metalMaps.ao,
+    bumpMap: metalMaps.displacement, bumpScale: 0.012,
+    color: 0xc7cecb, metalness: 0.84, roughness: 0.48
+  });
   const asphaltMaterial = new THREE.MeshPhysicalMaterial({
     map: asphalt.color, normalMap: asphalt.normal, roughnessMap: asphalt.roughness,
     aoMap: asphalt.ao, roughness: 0.72, metalness: 0.03, color: 0x92999a,
@@ -2152,7 +2160,7 @@ export async function createWorld(scene, physics, onStatus) {
   let streetNetwork = null;
   try {
     onStatus("Loading Miami-Dade street centerlines and building walkable sidewalks…");
-    streetNetwork = await addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, onStatus);
+    streetNetwork = await addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, metalMaterial, onStatus);
     fallbackStreetGroup.visible = false;
   } catch (error) {
     console.warn("[Miami-Dade streets]", error);
@@ -2227,7 +2235,7 @@ export async function createWorld(scene, physics, onStatus) {
   try { palmInstances = await addInstancedPalms(scene, palmPositions); }
   catch (error) { console.warn("[palm asset]", error); }
   const lamps = [...(streetNetwork?.lamps || [])];
-  addStreetFurniture(scene, lamps);
+  addStreetFurniture(scene, lamps, metalMaterial);
 
   onStatus("Building Lummus Park, timber boardwalk, photogrammetry sand and Atlantic shore…");
   const beachDistrict = addBeachDistrict(scene, deckMaterial, sandMaterial);
@@ -2284,16 +2292,17 @@ export async function createWorld(scene, physics, onStatus) {
     cafeTerraces: streetNetwork?.cafePlacements?.length || 0,
     parkedCars: Math.min(4, streetNetwork?.parkingPlacements?.length || 0),
     palmsLoaded: palmInstances.length > 0,
-    setEnvironment(day, wet) {
-      beachDistrict.setEnvironment(day, wet);
+    setEnvironment(day, wet, weather = "clear") {
+      beachDistrict.setEnvironment(day, wet, weather);
     },
-    setWetness(enabled) {
-      asphaltMaterial.roughness = enabled ? 0.27 : 0.72;
-      asphaltMaterial.clearcoat = enabled ? 0.48 : 0.06;
-      asphaltMaterial.clearcoatRoughness = enabled ? 0.2 : 0.62;
-      sidewalkMaterial.roughness = enabled ? 0.48 : 0.9;
-      deckMaterial.roughness = enabled ? 0.4 : 0.86;
-      concreteMaterial.roughness = enabled ? 0.5 : 0.86;
+    setWetness(enabled, amount = enabled ? 1 : 0) {
+      const wet = THREE.MathUtils.clamp(amount, 0, 1);
+      asphaltMaterial.roughness = THREE.MathUtils.lerp(0.72, 0.2, wet);
+      asphaltMaterial.clearcoat = THREE.MathUtils.lerp(0.06, 0.72, wet);
+      asphaltMaterial.clearcoatRoughness = THREE.MathUtils.lerp(0.62, 0.16, wet);
+      sidewalkMaterial.roughness = THREE.MathUtils.lerp(0.9, 0.46, wet);
+      deckMaterial.roughness = THREE.MathUtils.lerp(0.86, 0.4, wet);
+      concreteMaterial.roughness = THREE.MathUtils.lerp(0.86, 0.5, wet);
     },
     update(dt, elapsed, activeEvidenceIndex = -1, viewerPosition = null) {
       beachDistrict.update(elapsed);
