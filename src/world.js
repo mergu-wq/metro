@@ -3,7 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addGround, addStaticBuildingBox, addStaticTrimesh, createVehicleBody } from "./physics.js";
 import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGround } from "./geo-projection.js";
-import { buildStreetRibbon, cleanStreetPath, offsetStreetPath } from "./street-network.js";
+import { buildStreetRibbon, cleanStreetPath, offsetStreetPath, createPavementEdgeIndex, samplePavementEdgeWidths, offsetStreetPathByWidths, buildPavementRibbon } from "./street-network.js";
 import {
   stableArchitectureSeed, classifyBuildingArchitecture,
   resolveBuildingHeightMeters, createFacadeBayLayout, createFacadeDesignProfile
@@ -1472,6 +1472,39 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
   }
   const roadGeometries = [], sidewalkGeometries = [];
   const lamps = [], cafePlacements = [], parkingPlacements = [];
+  const pavementEdgePaths = [];
+  let pavementEdgeFeatureCount = 0;
+  let pavementEdgeIndex = null;
+  try {
+    const edgeUrl = new URL("../assets/geo/south-beach-pavement-edges.geojson", import.meta.url);
+    const edgeResponse = await fetch(edgeUrl, { cache: "force-cache" });
+    if (!edgeResponse.ok) throw new Error("Edge-of-pavement data unavailable (" + edgeResponse.status + ")");
+    const edgeCollection = await edgeResponse.json();
+    if (edgeCollection.type !== "FeatureCollection" || !Array.isArray(edgeCollection.features)) {
+      throw new Error("Edge-of-pavement data is not a GeoJSON FeatureCollection");
+    }
+    const edgeFeatures = edgeCollection.features.filter((feature) =>
+      String(feature.properties?.LineType || feature.properties?.LINE_TYPE || "").toLowerCase() === "edge of pavement"
+    );
+    for (const feature of edgeFeatures) {
+      const geometry = feature.geometry;
+      const rawLines = geometry?.type === "LineString" ? [geometry.coordinates]
+        : geometry?.type === "MultiLineString" ? geometry.coordinates : [];
+      for (const rawLine of rawLines) {
+        const points = cleanStreetPath((rawLine || []).map((coordinate) => {
+          const local = longitudeLatitudeToLocalGround(Number(coordinate[0]), Number(coordinate[1]));
+          return { x: local.x, z: -local.northing };
+        }));
+        if (points.length >= 2) pavementEdgePaths.push(points);
+      }
+    }
+    pavementEdgeFeatureCount = edgeFeatures.length;
+    pavementEdgeIndex = createPavementEdgeIndex(pavementEdgePaths, { cellSize: 32, searchRadius: 24 });
+    console.info("[Miami pavement edges] " + pavementEdgeFeatureCount + " surveyed pavement-edge features / " +
+      pavementEdgeIndex.segmentCount + " indexed segments.");
+  } catch (error) {
+    console.warn("[Miami pavement edges] " + error.message + "; using centreline width fallback.");
+  }
   const lineMaterial = new THREE.MeshStandardMaterial({
     color: 0xd8d5c7, roughness: 0.88, metalness: 0.01
   });
@@ -1488,21 +1521,34 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
       }));
       if (points.length < 2) continue;
       const name = streetName(properties);
-      const halfWidth = streetHalfWidth(name);
-      const road = makeRibbonGeometry(buildStreetRibbon(points, halfWidth, 0.012));
+      const fallbackHalfWidth = streetHalfWidth(name);
+      const sampledEdges = pavementEdgeIndex
+        ? samplePavementEdgeWidths(points, pavementEdgeIndex, fallbackHalfWidth)
+        : null;
+      const useMappedEdges = Boolean(sampledEdges &&
+        sampledEdges.matchRatio >= 0.35 && sampledEdges.bilateralSamples >= 1);
+      const widthProfile = useMappedEdges ? sampledEdges.widths : null;
+      const averageHalfWidth = widthProfile
+        ? widthProfile.reduce((sum, sample) => sum + (sample.left + sample.right) * 0.5, 0) / widthProfile.length
+        : fallbackHalfWidth;
+      const roadData = widthProfile
+        ? buildPavementRibbon(points, widthProfile, 0.012)
+        : buildStreetRibbon(points, fallbackHalfWidth, 0.012);
+      const road = makeRibbonGeometry(roadData);
       if (road) roadGeometries.push(road);
-      const sidewalkOffset = halfWidth + 1.45;
-      const sidewalkNorth = makeRibbonGeometry(buildStreetRibbon(
-        offsetStreetPath(points, sidewalkOffset), 1.35, 0.028
-      ));
-      const sidewalkSouth = makeRibbonGeometry(buildStreetRibbon(
-        offsetStreetPath(points, -sidewalkOffset), 1.35, 0.028
-      ));
+      const sidewalkNorthPath = widthProfile
+        ? offsetStreetPathByWidths(points, widthProfile, 1.45, "left", fallbackHalfWidth)
+        : offsetStreetPath(points, fallbackHalfWidth + 1.45);
+      const sidewalkSouthPath = widthProfile
+        ? offsetStreetPathByWidths(points, widthProfile, 1.45, "right", fallbackHalfWidth)
+        : offsetStreetPath(points, -(fallbackHalfWidth + 1.45));
+      const sidewalkNorth = makeRibbonGeometry(buildStreetRibbon(sidewalkNorthPath, 1.35, 0.028));
+      const sidewalkSouth = makeRibbonGeometry(buildStreetRibbon(sidewalkSouthPath, 1.35, 0.028));
       if (sidewalkNorth) sidewalkGeometries.push(sidewalkNorth);
       if (sidewalkSouth) sidewalkGeometries.push(sidewalkSouth);
       const length = points.slice(1).reduce((total, point, index) =>
         total + Math.hypot(point.x - points[index].x, point.z - points[index].z), 0);
-      paths.push({ points, name, halfWidth, length });
+      paths.push({ points, name, halfWidth: averageHalfWidth, length, widthProfile, mappedEdges: useMappedEdges });
     }
   }
   if (!roadGeometries.length) throw new Error("No valid Miami-Dade street centerlines were found");
@@ -1544,7 +1590,7 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
 
   const crossingData = { positions: [], indices: [] };
   const usedCrossings = [];
-  let intersections = 0;
+  let intersections = 0, pavementEdgeMatchedRoads = paths.filter((path) => path.mappedEdges).length;
   for (let first = 0; first < paths.length && intersections < 24; first++) {
     const aPath = paths[first];
     for (let second = first + 1; second < paths.length && intersections < 24; second++) {
@@ -1632,9 +1678,10 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
   }
   addOceanDriveCafeTerraces(scene, cafePlacements);
   console.info("[Miami streets] " + paths.length + " centerline segments, " +
+    pavementEdgeMatchedRoads + " roads with 2022 pavement-edge width matches, " +
     intersections + " junction crossings, " + lampCount + " lamps, " +
     cafePlacements.length + " cafe terraces and " + treePlacements.length + " tree placements.");
-  return { count: paths.length, intersections, treePlacements, lamps, cafePlacements, parkingPlacements };
+  return { count: paths.length, intersections, treePlacements, lamps, cafePlacements, parkingPlacements, pavementEdgeFeatureCount, pavementEdgeMatchedRoads };
 }
 
 
@@ -2114,7 +2161,7 @@ export async function createWorld(scene, physics, onStatus) {
     historicDistrictCount: urbanContext.historicDistricts.length,
     mappedBlockPaths: blockDetails.paths,
     plantedCourtyards: blockDetails.openSpaces,
-    streetCount: streetNetwork?.count || 0,
+    streetCount: streetNetwork?.count || 0,\n    pavementEdgeFeatureCount: streetNetwork?.pavementEdgeFeatureCount || 0,\n    pavementEdgeMatchedRoads: streetNetwork?.pavementEdgeMatchedRoads || 0,
     streetIntersections: streetNetwork?.intersections || 0,
     cafeTerraces: streetNetwork?.cafePlacements?.length || 0,
     parkedCars: Math.min(4, streetNetwork?.parkingPlacements?.length || 0),
