@@ -164,7 +164,8 @@
     "The active county pavement-edge source traces planimetric road boundaries updated from 2013 orthophotography inside the UDB (2012 outside it); it does not provide surveyed curb heights or sidewalk polygons.",
     "The Atlantic water is a GPU ShaderMaterial with four animated wave scales, analytic surface normals, Fresnel sky response, sun specular, depth tint and animated shore foam; wave animation no longer recomputes every water vertex normal on the CPU.",
     "The cinematic post-process adds a restrained teal/warm grade, vignette, fine film grain and camera-projected sun flare, with day/night/rain profiles and a CINEMA ON/OFF HUD switch.",
-    "Rain now activates a real planar street reflection and physical clearcoat response on asphalt / paved surfaces; the planar reflector remains disabled in dry weather."
+    "Rain now activates a real planar street reflection and physical clearcoat response on asphalt / paved surfaces; the planar reflector remains disabled in dry weather.",
+    "3D model and ambientCG archive downloads use a 45-second per-attempt timeout with four bounded exponential-backoff attempts, preventing an unresponsive asset host from stalling the Pages build indefinitely."
   ],
   "geographicData": [
     {
