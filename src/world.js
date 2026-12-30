@@ -166,29 +166,23 @@ function polygonFootprintArea(points) {
   return Math.abs(twiceArea) * 0.5;
 }
 
-function buildingHeightMeters(properties) {
-  // Miami-Dade's BLDG_HEIGHT is published in feet; convert it to the game's metre-based world.
-  const rawFeet = Number(properties.BLDG_HEIGHT);
-  if (Number.isFinite(rawFeet) && rawFeet > 0) {
-    return THREE.MathUtils.clamp(rawFeet * 0.3048, 3.4, 70);
+function buildingHeightMeters(properties, heightUnit) {
+  const rawHeight = Number(properties.HEIGHT);
+  if (Number.isFinite(rawHeight) && rawHeight > 0) {
+    if (heightUnit === "feet") return THREE.MathUtils.clamp(rawHeight * 0.3048, 3.4, 70);
+    if (heightUnit === "metres") return THREE.MathUtils.clamp(rawHeight, 3.4, 70);
   }
-  const floors = Number(properties.FLOORS);
-  if (Number.isFinite(floors) && floors > 0) {
-    return THREE.MathUtils.clamp(floors * 3.25, 3.4, 70);
-  }
+  // When the data comparison is inconclusive, never guess whether HEIGHT is feet or metres.
   return 8.5;
 }
 
 function buildingFacadeColor(properties, objectId, palette) {
-  const use = String(properties.BLDG_TYPE || "").toUpperCase();
-  const floors = Number(properties.FLOORS) || 0;
-  const year = Number(properties.YEAR_BUILT) || 0;
-  let base = 0;
-  if (/HOTEL|MOTEL|LODG|RESORT/.test(use)) base = 2;
-  else if (/COMMERCIAL|RETAIL|OFFICE|STORE/.test(use)) base = 4;
-  else if (floors >= 12) base = 1;
-  else if (year > 0 && year < 1945) base = 0;
-  else base = 3;
+  const sourceType = String(properties.TYPE || "").toUpperCase();
+  const updateYear = Number(properties.YEARUPDATE) || 0;
+  let base = sourceType === "L" ? 1 : 0;
+  if (updateYear > 0 && updateYear < 1945) base = 2;
+  else if (sourceType === "S") base = 3;
+  else if (sourceType === "L") base = 4;
   const color = new THREE.Color(palette[base]);
   color.offsetHSL(0, ((Math.abs(objectId) % 3) - 1) * 0.012, ((Math.abs(objectId) % 5) - 2) * 0.012);
   return color;
@@ -481,6 +475,7 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
   const windowPositions = [];
   const windowIndices = [];
   const palette = [0xd9c4ad, 0xc4d0c8, 0xd9b3a7, 0xc7c9c3, 0xb9c8cd];
+  const heightUnit = String(collection.metadata?.heightUnit || "inconclusive");
   let loaded = 0;
 
   for (const feature of collection.features) {
@@ -502,7 +497,7 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
         if (hole) shape.holes.push(hole.path);
       }
 
-      const height = buildingHeightMeters(properties);
+      const height = buildingHeightMeters(properties, heightUnit);
       appendFacadeWindows(exterior.points, height, properties.FLOORS, windowPositions, windowIndices);
       const extrusion = new THREE.ExtrudeGeometry(shape, {
         depth: height, bevelEnabled: false, curveSegments: 1, steps: 1
@@ -550,7 +545,7 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
   const buildings = new THREE.Mesh(merged, material);
   buildings.castShadow = true;
   buildings.receiveShadow = true;
-  buildings.name = "Miami-Dade 2024 building footprints";
+  buildings.name = "Miami-Dade BuildingFootprint2D gap-fill";
   scene.add(buildings);
 
   if (windowPositions.length && windowIndices.length) {
