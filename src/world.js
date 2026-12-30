@@ -676,39 +676,48 @@ function createLod2Geometry(positions, uvs, colors = null) {
   geometry.computeBoundingSphere();
   return geometry;
 }
-function addRooftopEquipment(scene, bounds, height, seed, style) {
-  if (height < 9 || seed % 3 === 1) return;
-  const group = new THREE.Group();
-  const shell = new THREE.MeshStandardMaterial({ color: 0x9aa19c, metalness: 0.42, roughness: 0.56 });
-  const grille = new THREE.MeshStandardMaterial({ color: 0x39464a, metalness: 0.64, roughness: 0.38 });
-  const base = Math.max(0.25, height - 1.35);
-  const centerX = (bounds.minX + bounds.maxX) * 0.5;
-  const centerZ = (bounds.minZ + bounds.maxZ) * 0.5;
-  const count = style === "hotel" ? 3 : 2;
-  for (let index = 0; index < count; index++) {
-    const unit = new THREE.Group();
-    const width = index === 0 ? 1.55 : 1.05;
-    const depth = index === 0 ? 1.15 : 0.9;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(width, 0.92, depth), shell);
-    body.position.y = 0.48; body.castShadow = true; unit.add(body);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, 0.12, depth + 0.12), grille);
-    cap.position.y = 0.99; unit.add(cap);
-    for (let side = -1; side <= 1; side += 2) {
-      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.54, depth * 0.6), grille);
-      vent.position.set(side * (width * 0.5 - 0.08), 0.48, 0); unit.add(vent);
+function addRooftopEquipment(scene, placements) {
+  if (!placements.length) return 0;
+  const units = [];
+  for (const placement of placements) {
+    const count = placement.style === "hotel" ? 3 : 2;
+    for (let index = 0; index < count; index++) {
+      units.push({
+        x: placement.x + (index - (count - 1) * 0.5) * 1.85,
+        y: placement.height - 0.43,
+        z: placement.z + (placement.seed % 2 ? 0.65 : -0.65),
+        width: index === 0 ? 1.55 : 1.05,
+        depth: index === 0 ? 1.15 : 0.9
+      });
     }
-    unit.position.set((index - (count - 1) * 0.5) * 1.85, base, (seed % 2 ? 0.65 : -0.65));
-    group.add(unit);
   }
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(
-    Math.min(8, bounds.maxX - bounds.minX - 0.8), 0.24,
-    Math.min(5, bounds.maxZ - bounds.minZ - 0.8)
-  ), new THREE.MeshStandardMaterial({ color: 0xb5b1a6, roughness: 0.86 }));
-  parapet.position.set(0, base - 0.18, 0);
-  group.add(parapet);
-  group.position.set(centerX, 0, centerZ);
-  group.name = "Rooftop service equipment and screened plant";
-  scene.add(group);
+  const bodyGeometry = new THREE.BoxGeometry(1, 0.92, 1);
+  const bodyMaterial = new THREE.MeshStandardMaterial({
+    color: 0x9aa19c, metalness: 0.42, roughness: 0.56
+  });
+  const bodies = new THREE.InstancedMesh(bodyGeometry, bodyMaterial, units.length);
+  bodies.name = "Batched rooftop HVAC units";
+  const capGeometry = new THREE.BoxGeometry(1, 0.12, 1);
+  const capMaterial = new THREE.MeshStandardMaterial({
+    color: 0x39464a, metalness: 0.64, roughness: 0.38
+  });
+  const caps = new THREE.InstancedMesh(capGeometry, capMaterial, units.length);
+  caps.name = "Batched rooftop HVAC housings and grilles";
+  const dummy = new THREE.Object3D();
+  units.forEach((unit, index) => {
+    dummy.position.set(unit.x, unit.y, unit.z);
+    dummy.scale.set(unit.width, 1, unit.depth);
+    dummy.updateMatrix(); bodies.setMatrixAt(index, dummy.matrix);
+    dummy.position.y += 0.52;
+    dummy.scale.set(unit.width + 0.12, 1, unit.depth + 0.12);
+    dummy.updateMatrix(); caps.setMatrixAt(index, dummy.matrix);
+  });
+  bodies.instanceMatrix.needsUpdate = true;
+  caps.instanceMatrix.needsUpdate = true;
+  bodies.castShadow = true; bodies.receiveShadow = true;
+  caps.castShadow = true; caps.receiveShadow = true;
+  scene.add(bodies); scene.add(caps);
+  return units.length;
 }
 
 function addBatchedArchitectureMesh(scene, positions, uvs, name, material) {
@@ -738,7 +747,8 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   const ids = new Set(), lod2Bounds = [];
   const palette = [0xd8cdbb, 0xc8d0cf, 0xd8c1ad, 0xc9c9c1, 0xb6c8ce];
   let loaded = 0, lidarCount = 0, planimetricCount = 0, triangleCount = 0;
-  let osmMatched = 0, hotelMatched = 0, historicMatched = 0, rooftopCount = 0;
+  let osmMatched = 0, hotelMatched = 0, historicMatched = 0;
+  const rooftopPlacements = [];
   for (const feature of collection.features) {
     const geometry = feature?.geometry, properties = feature?.properties || {};
     if (!geometry) continue;
@@ -807,9 +817,12 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     if (detailContext.signFace && (style === "hotel" || style === "tropical-deco") && seed % 4 === 1) {
       addNauticalPorthole(scene, detailContext.signFace, seed);
     }
-    if (height > 9) {
-      addRooftopEquipment(scene, buildingBounds, height, seed, style);
-      if (seed % 3 !== 1) rooftopCount++;
+    if (height > 9 && seed % 3 !== 1) {
+      rooftopPlacements.push({
+        x: (buildingBounds.minX + buildingBounds.maxX) * 0.5,
+        z: (buildingBounds.minZ + buildingBounds.maxZ) * 0.5,
+        height, seed, style
+      });
     }
 
     const uniqueId = String(properties.UNIQUEID || "").trim();
@@ -821,6 +834,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     if (source === "P") planimetricCount++;
   }
   if (!loaded || !shellPositions.length) throw new Error("No usable Z-enabled LOD2 building faces were converted");
+  const rooftopCount = addRooftopEquipment(scene, rooftopPlacements);
   const colliderGeometry = new THREE.BufferGeometry();
   colliderGeometry.setAttribute(
     "position",
