@@ -143,21 +143,22 @@ const COMMON_GLSL = `
     return fract((p.x + p.y) * p.z);
   }
 
+  float miamiHash2(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+
   float miamiNoise3(vec3 p) {
-    vec3 cell = floor(p);
-    vec3 f = fract(p);
+    // Two-dimensional value noise with a small axis shear gives a triplanar-like
+    // stochastic breakup at substantially lower fragment cost than full 3D noise.
+    vec2 q = p.xy + p.z * vec2(0.75487766, 0.56984029);
+    vec2 cell = floor(q);
+    vec2 f = fract(q);
     f = f * f * (3.0 - 2.0 * f);
-    float a = miamiHash31(cell);
-    float b = miamiHash31(cell + vec3(1.0, 0.0, 0.0));
-    float c = miamiHash31(cell + vec3(0.0, 1.0, 0.0));
-    float d = miamiHash31(cell + vec3(1.0, 1.0, 0.0));
-    float e = miamiHash31(cell + vec3(0.0, 0.0, 1.0));
-    float f1 = miamiHash31(cell + vec3(1.0, 0.0, 1.0));
-    float g = miamiHash31(cell + vec3(0.0, 1.0, 1.0));
-    float h = miamiHash31(cell + vec3(1.0, 1.0, 1.0));
-    float low = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-    float high = mix(mix(e, f1, f.x), mix(g, h, f.x), f.y);
-    return mix(low, high, f.z);
+    float a = miamiHash2(cell);
+    float b = miamiHash2(cell + vec2(1.0, 0.0));
+    float c = miamiHash2(cell + vec2(0.0, 1.0));
+    float d = miamiHash2(cell + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }
 `;
 
