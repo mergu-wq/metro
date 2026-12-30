@@ -33,13 +33,19 @@ The asset pages publish the materials under CC0. ZIP downloads are requested by 
 - Miami-Dade County Open Data Hub: https://opendata.miamidade.gov/ — public machine-readable spatial and tabular datasets.
 - Miami-Dade Building Footprints metadata: https://gdsc.idsc.miami.edu/detail/mdc_building_footprints — footprint records include height, source and year metadata. The layer is now wired into the South Beach build/runtime as extruded building massing.
 
-## Miami-Dade building footprint data
+## Miami-Dade 2D building footprint data
 
-- Miami-Dade County, 2024 Building_Footprints FeatureServer, layer 32: https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32
-- The county layer exposes polygon footprints and the BLDG_HEIGHT, FLOORS, YEAR_BUILT, BLDG_TYPE and SOURCE fields. The service was updated in December 2025 and describes its source as the county BuildingFootprint2D data, with 2018 LiDAR-derived features and a 2024 planimetric update. See the [official layer metadata](https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32) and the [Miami-Dade dataset record](https://gdsc.idsc.miami.edu/detail/mdc_building_footprints).
-- The current 2D query is limited to the 10th Street & Ocean Drive area in South Beach and is used only to fill gaps not represented in the 3D layer. BLDG_HEIGHT is treated as US survey feet and converted to metres; FLOORS provides a conservative fallback when no positive height is supplied.
-- Unit evidence: the county layer uses ESRI:103022 / EPSG:6438, NAD83(2011) StatePlane Florida East (US survey feet), and a public Miami building-data description identifies BLDG_HEIGHT as feet. The build also compares matched UNIQUEID records against the 2015 LOD2 geometry's Z ranges. The machine-readable report at assets/geo/south-beach-height-unit-audit.json records sample counts, median ratios and whether the local comparison confirms the unit. A low sample or vintage mismatch is marked inconclusive, not described as proof.
-- Map origin reference: 10th St. & Ocean Dr., Miami Beach, coordinates 25.78050, -80.13053 (Florida public beach access record).
+- Miami-Dade County, BuildingFootprint2D FeatureServer, layer 0: https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0
+- The county-wide polygon layer has a 2018 planimetric update, a Web Mercator (EPSG:3857) extent that includes Miami Beach, and fields UNIQUEID, SOURCE, YEARUPDATE, TYPE and HEIGHT. Official layer metadata: https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0; county dataset record: https://gdsc.idsc.miami.edu/detail/mdc_building_footprints.
+- The current 2D query is clipped to the 10th Street & Ocean Drive block and only fills buildings absent from the 2015 LOD2 layer. It is not represented as LOD2 or photogrammetry.
+- HEIGHT is not converted by assumption. The build compares matched UNIQUEID records against the same buildings' LOD2 relative Z ranges. A median geometry/attribute ratio near 0.3048 indicates feet; near 1.0 indicates metres. At least five useful matches are required. An inconclusive result is preserved and no conversion is applied.
+
+## Miami-Dade 3D LOD2 MultiPatch buildings
+
+- Miami-Dade County, MiamiBeach_3DModel_WSL1, Buildings3D_MiamiBeach layer 1: https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1
+- The layer is a Z-enabled esriGeometryMultiPatch model of Miami Beach planimetric buildings from 2015. The county describes roof forms including eaves, gables and slopes; SOURCE values distinguish LiDAR-derived (L) and Miami-Dade planimetric (P) features. The source spatial reference is Web Mercator with metre units.
+- Geometry is queried around the South Beach game block as GeoJSON with Z coordinates, converted into batched Three.js geometry and a matching static Rapier trimesh.
+- Attribution: Miami-Dade County Information Technology Department.
 
 ## Project code
 
