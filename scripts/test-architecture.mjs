@@ -3,7 +3,8 @@ import {
   stableArchitectureSeed,
   classifyBuildingArchitecture,
   resolveBuildingHeightMeters,
-  createFacadeBayLayout
+  createFacadeBayLayout,
+  createFacadeDesignProfile
 } from "../src/architecture.js";
 
 assert.equal(stableArchitectureSeed("hotel-123"), stableArchitectureSeed("hotel-123"));
@@ -42,9 +43,29 @@ assert.ok(plan.windows.some((window) => window.eyebrow));
 assert.ok(plan.windows.some((window) => window.balcony));
 assert.ok(plan.windows.some((window) => window.storefront));
 
+const signatures = Array.from({ length: 6 }, (_, seed) => createFacadeDesignProfile({
+  style: "tropical-deco", seed, yearBuilt: 1938, buildingHeight: 16
+}));
+assert.equal(new Set(signatures.map((profile) => profile.motif)).size, 6);
+assert.ok(signatures.every((profile) =>
+  profile.pilasterCount >= 1 && profile.corniceTiers >= 2 &&
+  profile.baySpacing >= 2.15 && profile.windowWidth > 0.9
+));
+assert.deepEqual(
+  createFacadeDesignProfile({ style: "hotel", seed: 21, yearBuilt: 1941 }),
+  createFacadeDesignProfile({ style: "hotel", seed: 21, yearBuilt: 1941 })
+);
+
+const varied = createFacadeBayLayout({
+  minU: 0, maxU: 24, minV: 0, maxV: 14, floors: 4,
+  style: "hotel", seed: 7, design: signatures[1]
+});
+assert.ok(varied.windows.length > 0);
+assert.ok(varied.windows.some((window) => window.balcony));
+
 const tooSmall = createFacadeBayLayout({
   minU: 0, maxU: 2, minV: 0, maxV: 2, floors: 1, style: "hotel"
 });
 assert.equal(tooSmall.windows.length, 0);
 
-console.log("[architecture tests] Tropical Deco classification, height resolution and facade bay layout passed.");
+console.log("[architecture tests] property-specific facade signatures, height resolution and facade bay layout passed.");

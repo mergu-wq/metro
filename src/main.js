@@ -446,14 +446,14 @@ function loop(now) {
     stepPhysics(physics, dt);
     grounded = isPlayerGrounded(physics, player);
     updateCamera(dt);
-    world.update(dt, elapsed, currentMission);
+    world.update(dt, elapsed, currentMission, camera.position);
     const p = inVehicle && world.vehicle ? world.vehicle.body.translation() : player.body.translation();
     rain.update(dt, p);
     if (now - lastInteractScan > 120) { updatePrompt(); lastInteractScan = now; }
     updateClock();
     $("mode").textContent = inVehicle ? "DRIVING" : crouching ? "CROUCH" : running ? "SPRINT" : "ON FOOT";
   } else if (world) {
-    world.update(dt, elapsed, currentMission);
+    world.update(dt, elapsed, currentMission, camera.position);
     rain.update(dt, new THREE.Vector3(0, 1.7, 0));
   }
   pipeline.composer.render();

@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MIAMI_MAP_ORIGIN } from "./lib/miami-extent.mjs";
 
 const geoDir = path.join(process.cwd(), "assets", "geo");
-const origin = { longitude: -80.13053, latitude: 25.78050 };
+const origin = MIAMI_MAP_ORIGIN;
 const radians = Math.PI / 180;
 const radius = 6378137;
 const originX = radius * origin.longitude * radians;
@@ -81,6 +82,8 @@ const districtEntries = polygonEntries(historicDistricts);
 
 const stats = {
   lod2Buildings: 0, footprintBuildings: 0,
+  coreBuildingsWithin170m: 0, neighboringBlockBuildingsBeyond170m: 0,
+  maximumBuildingOffsetMeters: 0,
   osmMatches: 0, parcelMatches: 0, historicSiteMatches: 0, historicDistrictMatches: 0,
   hotelProfiles: 0, namedFrontages: 0, taggedHeights: 0, taggedFloors: 0
 };
@@ -88,6 +91,12 @@ for (const feature of lod2) {
   const bounds = boundsFor(feature, true);
   if (!bounds) continue;
   stats.lod2Buildings++;
+  const centerX = (bounds[0] + bounds[2]) * 0.5;
+  const centerY = (bounds[1] + bounds[3]) * 0.5;
+  const offset = Math.hypot(centerX, centerY);
+  stats.maximumBuildingOffsetMeters = Math.max(stats.maximumBuildingOffsetMeters, offset);
+  if (offset > 170) stats.neighboringBlockBuildingsBeyond170m++;
+  else stats.coreBuildingsWithin170m++;
   const osmFeature = findMatch(bounds, osmEntries, 0.22);
   const parcelFeature = findMatch(bounds, parcelEntries, 0.24);
   const historicFeature = findMatch(bounds, siteEntries, 0.28);

@@ -6,7 +6,7 @@ import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGro
 import { buildStreetRibbon, cleanStreetPath, offsetStreetPath } from "./street-network.js";
 import {
   stableArchitectureSeed, classifyBuildingArchitecture,
-  resolveBuildingHeightMeters, createFacadeBayLayout
+  resolveBuildingHeightMeters, createFacadeBayLayout, createFacadeDesignProfile
 } from "./architecture.js";
 
 const loader = new GLTFLoader();
@@ -495,10 +495,11 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
   const width = maxU - minU, height = maxV - minV;
   if (width < 4.2 || height < 3.2) return;
   const style = detailContext?.style || "streamline";
+  const design = detailContext?.design || null;
   const layout = createFacadeBayLayout({
     minU, maxU, minV, maxV,
     floors: THREE.MathUtils.clamp(Math.round(height / 3.2), 1, 34),
-    style, seed: detailContext?.seed || 0
+    style, seed: detailContext?.seed || 0, design
   });
   if (!layout.windows.length) return;
 
@@ -548,25 +549,30 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
         window.frameLeft - 0.1, window.frameRight + 0.1,
         window.frameTop + 0.07, window.frameTop + 0.2,
         planeOrigin, basisU, basisV, normal,
-        detailContext.awningPositions, detailContext.awningUvs, 0.36
+        detailContext.awningPositions, detailContext.awningUvs,
+        window.eyebrowDepth || design?.eyebrowDepth || 0.36
       );
     }
     if (window.balcony && detailContext?.balconyPositions) {
       const left = window.left - 0.24, right = window.right + 0.24;
       const floor = window.bottom - 0.3;
       pushLod2FacadePrism(left, right, floor, floor + 0.14, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs, 0.86);
+        detailContext.balconyPositions, detailContext.balconyUvs,
+        window.balconyDepth || design?.balconyDepth || 0.86);
       // Two horizontal rails plus regularly spaced vertical pickets form a continuous deck railing.
       pushLod2FacadePrism(left, right, floor + 0.92, floor + 1.02, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs, 0.82);
+        detailContext.balconyPositions, detailContext.balconyUvs,
+        window.balconyDepth || design?.balconyDepth || 0.82);
       pushLod2FacadePrism(left, right, floor + 0.22, floor + 0.28, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs, 0.8);
+        detailContext.balconyPositions, detailContext.balconyUvs,
+        window.balconyDepth || design?.balconyDepth || 0.8);
       const postCount = Math.max(2, Math.floor((right - left) / 0.42));
       for (let post = 0; post <= postCount; post++) {
         const center = left + (right - left) * (post / postCount);
         pushLod2FacadePrism(center - 0.026, center + 0.026, floor + 0.24, floor + 0.97,
           planeOrigin, basisU, basisV, normal,
-          detailContext.balconyPositions, detailContext.balconyUvs, 0.76);
+          detailContext.balconyPositions, detailContext.balconyUvs,
+          window.balconyDepth || design?.balconyDepth || 0.76);
       }
     }
 
@@ -590,6 +596,55 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
           planeOrigin, basisU, basisV, normal, detailContext.awningPositions, detailContext.awningUvs, 0.1);
         pushLod2FacadePrism(doorLeft, doorRight, doorTop - 0.09, doorTop + 0.015,
           planeOrigin, basisU, basisV, normal, detailContext.awningPositions, detailContext.awningUvs, 0.12);
+      }
+    }
+  }
+
+  // Property-specific piers, sunshade shelves and stepped crowns stay inside the mapped wall.
+  if (design && detailContext?.architecturalPositions) {
+    for (let pier = 0; pier < design.pilasterCount; pier++) {
+      const center = minU + ((pier + 1) / (design.pilasterCount + 1)) * width;
+      const half = design.pilasterWidth * 0.5;
+      const corners = [
+        new THREE.Vector2(center - half, minV + 0.12),
+        new THREE.Vector2(center + half, minV + 0.12),
+        new THREE.Vector2(center + half, maxV - 0.12),
+        new THREE.Vector2(center - half, maxV - 0.12)
+      ];
+      if (corners.every((point) => pointInRing2D(point.x, point.y, outer2D))) {
+        pushLod2FacadePrism(center - half, center + half, minV + 0.12, maxV - 0.12,
+          planeOrigin, basisU, basisV, normal,
+          detailContext.architecturalPositions, detailContext.architecturalUvs,
+          design.pilasterDepth);
+      }
+    }
+    for (let tier = 0; tier < design.corniceTiers; tier++) {
+      const top = maxV - 0.18 - tier * 0.19;
+      const bottom = top - 0.085;
+      const corners = [
+        new THREE.Vector2(minU + 0.08, bottom), new THREE.Vector2(maxU - 0.08, bottom),
+        new THREE.Vector2(maxU - 0.08, top), new THREE.Vector2(minU + 0.08, top)
+      ];
+      if (corners.every((point) => pointInRing2D(point.x, point.y, outer2D))) {
+        pushLod2FacadePrism(minU + 0.08, maxU - 0.08, bottom, top,
+          planeOrigin, basisU, basisV, normal,
+          detailContext.architecturalPositions, detailContext.architecturalUvs,
+          design.corniceDepth + tier * 0.035);
+      }
+    }
+    if (design.podiumHeight > 0 && design.reliefBands) {
+      const bandV = minV + design.podiumHeight;
+      const corners = [
+        new THREE.Vector2(minU + 0.08, bandV - 0.075),
+        new THREE.Vector2(maxU - 0.08, bandV - 0.075),
+        new THREE.Vector2(maxU - 0.08, bandV + 0.075),
+        new THREE.Vector2(minU + 0.08, bandV + 0.075)
+      ];
+      if (corners.every((point) => pointInRing2D(point.x, point.y, outer2D))) {
+        pushLod2FacadePrism(minU + 0.08, maxU - 0.08, bandV - 0.075, bandV + 0.075,
+          planeOrigin, basisU, basisV, normal,
+          detailContext.architecturalPositions, detailContext.architecturalUvs,
+          design.eyebrowDepth * 0.9);
       }
     }
   }
@@ -724,13 +779,29 @@ function addRooftopEquipment(scene, placements) {
 }
 
 function addBatchedArchitectureMesh(scene, positions, uvs, name, material) {
-  if (!positions.length) return;
+  if (!positions.length) return null;
   const geometry = createLod2Geometry(positions, uvs);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = name;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   scene.add(mesh);
+  return mesh;
+}
+
+function appendNumeric(target, source) {
+  for (let index = 0; index < source.length; index++) target.push(source[index]);
+}
+
+function updateFacadeDetailLods(chunks, viewerPosition, force = false) {
+  if (!viewerPosition) return;
+  for (const chunk of chunks) {
+    const distance = Math.hypot(viewerPosition.x - chunk.centerX, viewerPosition.z - chunk.centerZ);
+    const baseVisible = distance < 315;
+    const fineVisible = distance < 172;
+    if (force || chunk.base.visible !== baseVisible) chunk.base.visible = baseVisible;
+    if (force || chunk.fine.visible !== fineVisible) chunk.fine.visible = fineVisible;
+  }
 }
 
 async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}) {
@@ -743,10 +814,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   onStatus("Building hotel-grade facade detail from county LOD2 geometry and local historic records…");
   const shellPositions = [], shellUvs = [], shellColors = [];
   const roofPositions = [], roofUvs = [], roofColors = [];
-  const windowPositions = [], windowUvs = [];
-  const trimPositions = [], trimUvs = [];
-  const awningPositions = [], awningUvs = [];
-  const balconyPositions = [], balconyUvs = [];
+  const detailChunks = new Map();
   const ids = new Set(), lod2Bounds = [];
   const palette = [0xd8cdbb, 0xc8d0cf, 0xd8c1ad, 0xc9c9c1, 0xb6c8ce];
   let loaded = 0, lidarCount = 0, planimetricCount = 0, triangleCount = 0;
@@ -788,13 +856,23 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     const historic = historicFeature?.properties || districtFeature?.properties || {};
     const style = classifyBuildingArchitecture(tags, parcel, historic);
     const seed = stableArchitectureSeed(properties.UNIQUEID || properties.OBJECTID || loaded);
+    const yearBuilt = Number(parcel.YEAR_BUILT) ||
+      Number.parseInt(String(tags.start_date || tags["building:start_date"] || "").slice(0, 4), 10) || 0;
+    const design = createFacadeDesignProfile({
+      style, seed, yearBuilt, buildingHeight: height, osmTags: tags, parcel
+    });
     if (osmFeature) osmMatched++;
     if (style === "hotel") hotelMatched++;
     if (historicFeature || districtFeature) historicMatched++;
 
     const detailContext = {
-      style, seed,
-      awningPositions, awningUvs, balconyPositions, balconyUvs,
+      style, seed, design,
+      windowPositions: [], windowUvs: [],
+      trimPositions: [], trimUvs: [],
+      awningPositions: [], awningUvs: [],
+      balconyPositions: [], balconyUvs: [],
+      architecturalPositions: [], architecturalUvs: [],
+      specialGroup: new THREE.Group(),
       signFace: null
     };
     const source = String(properties.SOURCE || "").toUpperCase();
@@ -808,17 +886,43 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
         polygon, minElevation, color,
         shellPositions, shellUvs, shellColors,
         roofPositions, roofUvs, roofColors,
-        windowPositions, windowUvs, trimPositions, trimUvs, detailContext
+        detailContext.windowPositions, detailContext.windowUvs,
+        detailContext.trimPositions, detailContext.trimUvs, detailContext
       );
     }
     if (!featureTriangles) continue;
 
+    const centerX = (buildingBounds.minX + buildingBounds.maxX) * 0.5;
+    const centerZ = (buildingBounds.minZ + buildingBounds.maxZ) * 0.5;
+    const chunkSize = 300;
+    const chunkX = Math.floor(centerX / chunkSize);
+    const chunkZ = Math.floor(centerZ / chunkSize);
+    const chunkKey = chunkX + ":" + chunkZ;
+    if (!detailChunks.has(chunkKey)) {
+      detailChunks.set(chunkKey, {
+        centerX: 0, centerZ: 0, buildingCount: 0,
+        windowPositions: [], windowUvs: [], trimPositions: [], trimUvs: [],
+        awningPositions: [], awningUvs: [], balconyPositions: [], balconyUvs: [],
+        architecturalPositions: [], architecturalUvs: [],
+        specialGroup: new THREE.Group()
+      });
+    }
+    const chunk = detailChunks.get(chunkKey);
+    chunk.centerX += centerX;
+    chunk.centerZ += centerZ;
+    chunk.buildingCount++;
+    for (const key of [
+      "windowPositions", "windowUvs", "trimPositions", "trimUvs",
+      "awningPositions", "awningUvs", "balconyPositions", "balconyUvs",
+      "architecturalPositions", "architecturalUvs"
+    ]) appendNumeric(chunk[key], detailContext[key]);
+
     const facadeName = tags.name || historicFeature?.properties?.Name || "";
     if (detailContext.signFace && facadeName) {
-      addFacadeNameSign(scene, detailContext.signFace, facadeName, style);
+      addFacadeNameSign(detailContext.specialGroup, detailContext.signFace, facadeName, style);
     }
     if (detailContext.signFace && (style === "hotel" || style === "tropical-deco") && seed % 4 === 1) {
-      addNauticalPorthole(scene, detailContext.signFace, seed);
+      addNauticalPorthole(detailContext.specialGroup, detailContext.signFace, seed);
     }
     if (height > 9 && seed % 3 !== 1) {
       rooftopPlacements.push({
@@ -838,6 +942,53 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   }
   if (!loaded || !shellPositions.length) throw new Error("No usable Z-enabled LOD2 building faces were converted");
   const rooftopCount = addRooftopEquipment(scene, rooftopPlacements);
+  const detailLodChunks = [];
+  const glassMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x6b8d99, metalness: 0.48, roughness: 0.16, clearcoat: 0.9,
+    clearcoatRoughness: 0.12, emissive: 0x071821, emissiveIntensity: 0.16,
+    side: THREE.DoubleSide
+  });
+  const trimMaterial = new THREE.MeshStandardMaterial({
+    color: 0xb9a17f, metalness: 0.34, roughness: 0.52, side: THREE.DoubleSide
+  });
+  const detailMaterial = new THREE.MeshStandardMaterial({
+    color: 0xd0c2a7, metalness: 0.28, roughness: 0.58, side: THREE.DoubleSide
+  });
+  for (const [key, chunk] of detailChunks) {
+    chunk.centerX /= Math.max(1, chunk.buildingCount);
+    chunk.centerZ /= Math.max(1, chunk.buildingCount);
+    const root = new THREE.Group();
+    root.name = "South Beach facade detail LOD chunk " + key;
+    const base = new THREE.Group();
+    base.name = "Facade medium-detail windows and frames";
+    const fine = new THREE.Group();
+    fine.name = "Facade close-range balconies, pilasters and property details";
+    if (chunk.windowPositions.length) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(chunk.windowPositions, 3));
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(chunk.windowUvs, 2));
+      geometry.computeVertexNormals();
+      const windows = new THREE.Mesh(geometry, glassMaterial);
+      windows.name = "Chunk-batched South Beach facade glazing";
+      base.add(windows);
+    }
+    addBatchedArchitectureMesh(base, chunk.trimPositions, chunk.trimUvs,
+      "Chunk-batched warm metal window frames, mullions and floor friezes", trimMaterial);
+    const finePositions = [], fineUvs = [];
+    appendNumeric(finePositions, chunk.awningPositions);
+    appendNumeric(fineUvs, chunk.awningUvs);
+    appendNumeric(finePositions, chunk.balconyPositions);
+    appendNumeric(fineUvs, chunk.balconyUvs);
+    appendNumeric(finePositions, chunk.architecturalPositions);
+    appendNumeric(fineUvs, chunk.architecturalUvs);
+    addBatchedArchitectureMesh(fine, finePositions, fineUvs,
+      "Chunk-batched projecting eyebrows, balconies, vertical piers and stepped crowns", detailMaterial);
+    fine.add(chunk.specialGroup);
+    root.add(base, fine);
+    root.userData.detailLodCenter = { x: chunk.centerX, z: chunk.centerZ };
+    scene.add(root);
+    detailLodChunks.push({ base, fine, centerX: chunk.centerX, centerZ: chunk.centerZ });
+  }
   const colliderGeometry = new THREE.BufferGeometry();
   colliderGeometry.setAttribute(
     "position",
@@ -868,40 +1019,8 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     roofMesh.name = "LOD2 roofs with separate concrete PBR";
     roofMesh.castShadow = true; roofMesh.receiveShadow = true; scene.add(roofMesh);
   }
-  if (windowPositions.length) {
-    const windowGeometry = new THREE.BufferGeometry();
-    windowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(windowPositions, 3));
-    windowGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(windowUvs, 2));
-    windowGeometry.computeVertexNormals();
-    const glass = new THREE.MeshPhysicalMaterial({
-      color: 0x6b8d99, metalness: 0.48, roughness: 0.16, clearcoat: 0.9,
-      clearcoatRoughness: 0.12, emissive: 0x071821, emissiveIntensity: 0.16, side: THREE.DoubleSide
-    });
-    const windows = new THREE.Mesh(windowGeometry, glass);
-    windows.name = "Batched hotel storefront glass, doors and facade glazing";
-    windows.castShadow = false; windows.receiveShadow = false; scene.add(windows);
-  }
-  if (trimPositions.length) {
-    const trimMaterial = new THREE.MeshStandardMaterial({
-      color: 0xb9a17f, metalness: 0.34, roughness: 0.52, side: THREE.DoubleSide
-    });
-    addBatchedArchitectureMesh(scene, trimPositions, trimUvs,
-      "Warm metal Art Deco window frames, mullions and horizontal friezes", trimMaterial);
-  }
-  if (awningPositions.length) {
-    const awningMaterial = new THREE.MeshStandardMaterial({
-      color: 0xd7c7a7, metalness: 0.16, roughness: 0.66, side: THREE.DoubleSide
-    });
-    addBatchedArchitectureMesh(scene, awningPositions, awningUvs,
-      "Projecting concrete eyebrows, hotel entrance frames and stepped facade crowns", awningMaterial);
-  }
-  if (balconyPositions.length) {
-    const balconyMaterial = new THREE.MeshStandardMaterial({
-      color: 0xa9a99e, metalness: 0.64, roughness: 0.36, side: THREE.DoubleSide
-    });
-    addBatchedArchitectureMesh(scene, balconyPositions, balconyUvs,
-      "Art Deco balcony slabs and Streamline deck railings", balconyMaterial);
-  }
+
+  updateFacadeDetailLods(detailLodChunks, { x: -14, z: 7.5 }, true);
   console.info("[Miami LOD2] " + loaded + " buildings / " + triangleCount +
     " shell triangles; " + osmMatched + " OSM matches, " + hotelMatched +
     " hotel facade matches, " + historicMatched + " historic site / district matches, " +
@@ -909,11 +1028,15 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     planimetricCount + " planimetric.");
   return {
     count: loaded, ids, bounds: lod2Bounds, lidarCount, planimetricCount,
-    triangleCount, osmMatched, hotelMatched, historicMatched, rooftopCount
+    triangleCount, osmMatched, hotelMatched, historicMatched, rooftopCount,
+    detailLodChunks,
+    updateDetailLod(position, force = false) {
+      updateFacadeDetailLods(detailLodChunks, position, force);
+    }
   };
 }
 
-function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices) {
+function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices, design = null) {
   const points = footprintPoints.map((point) => new THREE.Vector2(point.x, -point.y));
   if (points.length < 4) return;
   let signedArea = 0;
@@ -932,19 +1055,22 @@ function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positi
     const tangentX = dx / length, tangentZ = dz / length;
     const normalX = isCounterClockwise ? tangentZ : -tangentZ;
     const normalZ = isCounterClockwise ? -tangentX : tangentX;
-    const bayCount = Math.max(1, Math.floor((length - 0.8) / 2.75));
+    const baySpacing = design?.baySpacing || 2.75;
+    const bayCount = Math.max(1, Math.floor((length - 0.8) / baySpacing));
     const bayWidth = length / bayCount;
-    const halfWindowWidth = Math.min(0.62, bayWidth * 0.27);
+    const halfWindowWidth = Math.min((design?.windowWidth || 1.24) * 0.5, bayWidth * 0.27);
 
     for (let floor = 0; floor < floors; floor++) {
-      const windowHeight = Math.min(1.35, floorHeight * 0.52);
+      const windowHeight = Math.min(design?.windowHeight || 1.35,
+        floorHeight * (design?.windowHeightFactor || 0.52));
       if (windowHeight < 0.62) continue;
       const lowerY = floor * floorHeight + (floorHeight - windowHeight) * 0.5;
       const upperY = Math.min(buildingHeight - 0.18, lowerY + windowHeight);
       if (upperY - lowerY < 0.55) continue;
 
       for (let bay = 0; bay < bayCount; bay++) {
-        const distance = (bay + 0.5) * bayWidth;
+        const stagger = design ? ((design.variant % 3) - 1) * bayWidth * 0.025 : 0;
+        const distance = (bay + 0.5) * bayWidth + stagger;
         const centerX = start.x + tangentX * distance + normalX * 0.028;
         const centerZ = start.y + tangentZ * distance + normalZ * 0.028;
         const leftX = centerX - tangentX * halfWindowWidth;
@@ -1020,8 +1146,13 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
         osmTags: tags, properties, heightUnit,
         fallback: buildingHeightMeters(properties, heightUnit)
       });
+      const seed = stableArchitectureSeed(properties.UNIQUEID || properties.OBJECTID || loaded);
+      const design = createFacadeDesignProfile({
+        style, seed, yearBuilt: Number(parcel.YEAR_BUILT) || 0,
+        buildingHeight: height, osmTags: tags, parcel
+      });
       const floorCount = Number(tags["building:levels"]) || Number(properties.FLOORS) || undefined;
-      appendFacadeWindows(exterior.points, height, floorCount, windowPositions, windowIndices);
+      appendFacadeWindows(exterior.points, height, floorCount, windowPositions, windowIndices, design);
       const extrusion = new THREE.ExtrudeGeometry(shape, {
         depth: height, bevelEnabled: false, curveSegments: 1, steps: 1
       });
@@ -1464,17 +1595,17 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
         addStaticStreetLamp(scene, x, z, Math.atan2(-sample.tangent.z, sample.tangent.x), lamps);
         lampCount++;
       }
-      if (isMajor && signCount < 8 && index === 0) {
+      if (isMajor && signCount < 14 && index === 0) {
         addStreetNameSign(scene, x + normal.x * 1.1, z + normal.z * 1.1, path.name);
         signCount++;
       }
-      if (treePlacements.length < 48 && index % 2 === 0 && !isMajor) {
+      if (treePlacements.length < 128 && index % 2 === 0 && !isMajor) {
         treePlacements.push({ x, z, yaw: Math.atan2(normal.x, normal.z), scale: 0.72 + (index % 3) * 0.08 });
       }
     }
     if (/OCEAN/.test(path.name) && path.length > 74) {
       for (let distance = 30, terraceIndex = 0;
-        distance < path.length - 20 && cafePlacements.length < 8;
+        distance < path.length - 20 && cafePlacements.length < 14;
         distance += 58, terraceIndex++) {
         const sample = pointAlongStreet(path.points, distance);
         if (!sample) continue;
@@ -1538,7 +1669,9 @@ function addOSMBlockGeometry(scene, urbanContext, sidewalkMaterial) {
   });
   const shrubMaterial = new THREE.MeshStandardMaterial({ color: 0x3d6645, roughness: 0.96 });
   const shrubGeometry = new THREE.SphereGeometry(0.42, 9, 7);
-  let openSpaceCount = 0, plantedShrubCount = 0;
+  const openSpaceGeometries = [];
+  const shrubPlacements = [];
+  let openSpaceCount = 0;
   for (const feature of urbanContext?.openSpaces || []) {
     const geometryData = feature.geometry;
     const polygons = geometryData.type === "Polygon" ? [geometryData.coordinates] : geometryData.coordinates;
@@ -1555,30 +1688,50 @@ function addOSMBlockGeometry(scene, urbanContext, sidewalkMaterial) {
       const geometry = new THREE.ShapeGeometry(shape, 1);
       geometry.rotateX(-Math.PI / 2);
       geometry.computeVertexNormals();
-      const patch = new THREE.Mesh(geometry, greenMaterial);
-      patch.position.y = 0.035;
-      patch.name = "Mapped South Beach pocket garden / grass verge";
-      patch.receiveShadow = true; scene.add(patch);
+      openSpaceGeometries.push(geometry);
       openSpaceCount++;
 
       const centerX = exterior.points.reduce((total, point) => total + point.x, 0) / exterior.points.length;
       const centerZ = -exterior.points.reduce((total, point) => total + point.y, 0) / exterior.points.length;
       const shrubCount = area > 500 ? 4 : 2;
       for (let index = 0; index < shrubCount; index++) {
-        const shrub = new THREE.Mesh(shrubGeometry, shrubMaterial);
         const angle = (index / shrubCount) * Math.PI * 2;
-        shrub.position.set(centerX + Math.cos(angle) * 1.15, 0.34, centerZ + Math.sin(angle) * 1.15);
-        shrub.scale.set(1.25, 0.85, 0.9);
-        shrub.castShadow = true; shrub.receiveShadow = true;
-        shrub.name = "Mapped courtyard sea-grape planting";
-        scene.add(shrub); plantedShrubCount++;
+        shrubPlacements.push({
+          x: centerX + Math.cos(angle) * 1.15,
+          z: centerZ + Math.sin(angle) * 1.15,
+          sx: 1.25, sy: 0.85, sz: 0.9, yaw: angle
+        });
       }
     }
   }
+  if (openSpaceGeometries.length) {
+    const merged = mergeGeometries(openSpaceGeometries, false);
+    openSpaceGeometries.forEach((geometry) => geometry.dispose());
+    if (merged) {
+      const patches = new THREE.Mesh(merged, greenMaterial);
+      patches.position.y = 0.035;
+      patches.name = "Batched mapped South Beach pocket gardens and grass verges";
+      patches.receiveShadow = true; scene.add(patches);
+    }
+  }
+  if (shrubPlacements.length) {
+    const shrubs = new THREE.InstancedMesh(shrubGeometry, shrubMaterial, shrubPlacements.length);
+    const dummy = new THREE.Object3D();
+    shrubPlacements.forEach((placement, index) => {
+      dummy.position.set(placement.x, 0.34, placement.z);
+      dummy.rotation.y = placement.yaw;
+      dummy.scale.set(placement.sx, placement.sy, placement.sz);
+      dummy.updateMatrix(); shrubs.setMatrixAt(index, dummy.matrix);
+    });
+    shrubs.instanceMatrix.needsUpdate = true;
+    shrubs.castShadow = true; shrubs.receiveShadow = true;
+    shrubs.name = "Instanced mapped courtyard sea-grape planting";
+    scene.add(shrubs);
+  }
   console.info("[South Beach blocks] " + pathCount + " mapped block paths, " +
     openSpaceCount + " green courtyard / garden polygons and " +
-    plantedShrubCount + " planted shrubs.");
-  return { paths: pathCount, openSpaces: openSpaceCount, shrubs: plantedShrubCount };
+    shrubPlacements.length + " instanced shrubs.");
+  return { paths: pathCount, openSpaces: openSpaceCount, shrubs: shrubPlacements.length };
 }
 
 function addBeachTower(scene, x, z, number) {
@@ -1624,7 +1777,7 @@ function addBeachTower(scene, x, z, number) {
 
 function addLummusPark(scene) {
   const lawnMaterial = new THREE.MeshStandardMaterial({ color: 0x56734a, roughness: 0.98 });
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(19, 390), lawnMaterial);
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(19, 650), lawnMaterial);
   lawn.rotation.x = -Math.PI / 2; lawn.position.set(18.5, 0.008, 0);
   lawn.receiveShadow = true; lawn.name = "Lummus Park coastal lawn"; scene.add(lawn);
 
@@ -1633,13 +1786,13 @@ function addLummusPark(scene) {
   const bladeB = bladeA.clone(); bladeB.rotateY(Math.PI / 2);
   const blades = mergeGeometries([bladeA, bladeB], false);
   const grass = new THREE.InstancedMesh(blades,
-    new THREE.MeshStandardMaterial({ color: 0x78945e, roughness: 1, side: THREE.DoubleSide }), 620);
+    new THREE.MeshStandardMaterial({ color: 0x78945e, roughness: 1, side: THREE.DoubleSide }), 1120);
   grass.name = "Instanced Lummus Park grass tufts";
   const dummy = new THREE.Object3D();
   let seed = 214748;
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let index = 0; index < grass.count; index++) {
-    dummy.position.set(9.5 + random() * 18, 0.02, -190 + random() * 380);
+    dummy.position.set(9.5 + random() * 18, 0.02, -318 + random() * 636);
     dummy.rotation.y = random() * Math.PI;
     const scale = 0.42 + random() * 0.68;
     dummy.scale.set(scale, scale, scale);
@@ -1650,9 +1803,9 @@ function addLummusPark(scene) {
 
   const shrubGeometry = new THREE.SphereGeometry(0.62, 8, 6);
   const shrubs = new THREE.InstancedMesh(shrubGeometry,
-    new THREE.MeshStandardMaterial({ color: 0x3f6546, roughness: 0.96 }), 54);
+    new THREE.MeshStandardMaterial({ color: 0x3f6546, roughness: 0.96 }), 92);
   for (let index = 0; index < shrubs.count; index++) {
-    const z = -184 + index * 6.9;
+    const z = -313 + index * 6.85;
     dummy.position.set(25.2 + random() * 1.0, 0.42, z);
     dummy.scale.set(1.1 + random() * 0.6, 0.72 + random() * 0.35, 0.72 + random() * 0.3);
     dummy.rotation.y = random() * Math.PI;
@@ -1666,9 +1819,9 @@ function addBeachFurniture(scene) {
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0xe7ddc8, roughness: 0.8 });
   const chairMaterial = new THREE.MeshStandardMaterial({ color: 0xd8dfd8, roughness: 0.74 });
   const umbrellaColors = [0xe8d1ae, 0x327b7a, 0xc96e5e, 0xf0e8d5];
-  for (let index = 0; index < 14; index++) {
+  for (let index = 0; index < 24; index++) {
     const x = 47 + (index % 4) * 10.2 + (index % 2) * 1.5;
-    const z = -138 + Math.floor(index / 4) * 78 + (index % 3) * 8;
+    const z = -255 + Math.floor(index / 4) * 102 + (index % 3) * 8;
     const group = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.05, 7), poleMaterial);
     pole.position.y = 1.03; group.add(pole);
@@ -1686,22 +1839,24 @@ function addBeachFurniture(scene) {
     }
     group.position.set(x, 0, z); group.rotation.y = (index % 3) * 0.18; scene.add(group);
   }
-  addBeachTower(scene, 79, -93, 3);
-  addBeachTower(scene, 79, 105, 4);
+  addBeachTower(scene, 79, -285, 3);
+  addBeachTower(scene, 79, -95, 4);
+  addBeachTower(scene, 79, 95, 5);
+  addBeachTower(scene, 79, 285, 6);
 }
 
 function addBeachDistrict(scene, deckMaterial, sandMaterial) {
   addLummusPark(scene);
-  const boardwalk = new THREE.Mesh(new THREE.PlaneGeometry(7, 390), deckMaterial);
+  const boardwalk = new THREE.Mesh(new THREE.PlaneGeometry(7, 650), deckMaterial);
   boardwalk.rotation.x = -Math.PI / 2;
   boardwalk.position.set(31, 0.026, 0); boardwalk.receiveShadow = true; scene.add(boardwalk);
-  const sand = new THREE.Mesh(new THREE.PlaneGeometry(74, 390), sandMaterial);
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(74, 650), sandMaterial);
   sand.rotation.x = -Math.PI / 2;
   sand.position.set(66, -0.105, 0); sand.receiveShadow = true; scene.add(sand);
 
   const foamPoints = [];
-  for (let index = 0; index <= 48; index++) {
-    const z = -188 + index * 7.8;
+  for (let index = 0; index <= 80; index++) {
+    const z = -315 + index * 7.875;
     foamPoints.push({ x: 103 + Math.sin(z * 0.055) * 1.4, z });
   }
   const foamGeometry = makeRibbonGeometry(buildStreetRibbon(foamPoints, 0.28, -0.083));
@@ -1712,7 +1867,7 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
     foam.name = "Soft Atlantic shore foam"; scene.add(foam);
   }
 
-  const waterGeometry = new THREE.PlaneGeometry(540, 410, 70, 52);
+  const waterGeometry = new THREE.PlaneGeometry(540, 680, 70, 88);
   const waterPositions = waterGeometry.attributes.position.array.slice();
   let lastWaveUpdate = -1;
   const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({
@@ -1772,39 +1927,64 @@ export async function createWorld(scene, physics, onStatus) {
   const fallbackStreetGroup = new THREE.Group();
   fallbackStreetGroup.name = "Hand-authored street fallback — hidden when county centerlines load";
   scene.add(fallbackStreetGroup);
-  const roadGeometry = new THREE.PlaneGeometry(480, 20);
+  const roadGeometry = new THREE.PlaneGeometry(860, 20);
   roadGeometry.setAttribute("uv2", roadGeometry.attributes.uv.clone());
   const road = new THREE.Mesh(roadGeometry, asphaltMaterial);
   road.rotation.x = -Math.PI / 2; road.position.y = 0.005; road.receiveShadow = true;
   fallbackStreetGroup.add(road);
-  const sidewalkGeometry = new THREE.PlaneGeometry(480, 8);
+  const sidewalkGeometry = new THREE.PlaneGeometry(860, 8);
   sidewalkGeometry.setAttribute("uv2", sidewalkGeometry.attributes.uv.clone());
   const sidewalkNorth = new THREE.Mesh(sidewalkGeometry, sidewalkMaterial);
   sidewalkNorth.rotation.x = -Math.PI / 2; sidewalkNorth.position.set(0, 0.02, -13.5);
   sidewalkNorth.receiveShadow = true; fallbackStreetGroup.add(sidewalkNorth);
   const sidewalkSouth = sidewalkNorth.clone(); sidewalkSouth.position.z = 13.5;
   fallbackStreetGroup.add(sidewalkSouth);
-  addGround(physics, 368, 380, 0, -78, 0);
+  addGround(physics, 900, 720, 0, 0, 0);
   // Stop cars and the first-person capsule at the Atlantic waterline instead of walking on the sea plane.
-  addStaticBuildingBox(physics, 106, 0, 2, 390, 10);
+  addStaticBuildingBox(physics, 106, 0, 2, 660, 10);
 
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xaaa79f, roughness: 0.9 });
+  const curbGeometry = new THREE.BoxGeometry(860, 0.24, 0.32);
   for (const z of [-10.15, 10.15]) {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(480, 0.24, 0.32), curbMat);
+    const curb = new THREE.Mesh(curbGeometry, curbMat);
     curb.position.set(0, 0.12, z); curb.castShadow = true; curb.receiveShadow = true;
     fallbackStreetGroup.add(curb);
-    for (let x = -238; x < 240; x += 2.2) {
-      const joint = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 7.2),
-        new THREE.MeshStandardMaterial({ color: 0x797c78, roughness: 1 }));
-      joint.position.set(x, 0.035, z < 0 ? -13.5 : 13.5);
-      fallbackStreetGroup.add(joint);
+  }
+  const jointGeometry = new THREE.BoxGeometry(0.035, 0.012, 7.2);
+  const jointMaterial = new THREE.MeshStandardMaterial({ color: 0x797c78, roughness: 1 });
+  const jointCount = 2 * Math.ceil((858) / 2.2);
+  const joints = new THREE.InstancedMesh(jointGeometry, jointMaterial, jointCount);
+  const jointDummy = new THREE.Object3D();
+  let jointIndex = 0;
+  for (const z of [-13.5, 13.5]) {
+    for (let x = -428; x < 430; x += 2.2) {
+      jointDummy.position.set(x, 0.035, z);
+      jointDummy.updateMatrix();
+      joints.setMatrixAt(jointIndex++, jointDummy.matrix);
     }
   }
+  joints.count = jointIndex;
+  joints.instanceMatrix.needsUpdate = true;
+  joints.receiveShadow = true;
+  fallbackStreetGroup.add(joints);
+
   const lineMat = new THREE.MeshStandardMaterial({ color: 0xd9d1b6, roughness: 0.85 });
-  for (let x = -238; x < 240; x += 8) addRoadMark(fallbackStreetGroup, x, 0, 3.4, 0.12, lineMat);
+  const dashGeometry = new THREE.BoxGeometry(3.4, 0.018, 0.12);
+  const dashCount = Math.ceil((858) / 8);
+  const dashes = new THREE.InstancedMesh(dashGeometry, lineMat, dashCount);
+  const dashDummy = new THREE.Object3D();
+  let dashIndex = 0;
+  for (let x = -428; x < 430; x += 8) {
+    dashDummy.position.set(x, 0.014, 0);
+    dashDummy.updateMatrix();
+    dashes.setMatrixAt(dashIndex++, dashDummy.matrix);
+  }
+  dashes.count = dashIndex;
+  dashes.instanceMatrix.needsUpdate = true;
+  fallbackStreetGroup.add(dashes);
   const yellow = new THREE.MeshStandardMaterial({ color: 0xd9ad49, roughness: 0.82 });
-  addRoadMark(fallbackStreetGroup, 0, -0.18, 480, 0.07, yellow);
-  addRoadMark(fallbackStreetGroup, 0, 0.18, 480, 0.07, yellow);
+  addRoadMark(fallbackStreetGroup, 0, -0.18, 860, 0.07, yellow);
+  addRoadMark(fallbackStreetGroup, 0, 0.18, 860, 0.07, yellow);
 
   let streetNetwork = null;
   try {
@@ -1873,7 +2053,7 @@ export async function createWorld(scene, physics, onStatus) {
 
   onStatus("Instanced palm canopy and street furniture…");
   const palmPositions = [];
-  for (let x = -88; x <= 88; x += 17) {
+  for (let x = -380; x <= 380; x += 26) {
     palmPositions.push({ x, z: -17.4, yaw: Math.PI });
     palmPositions.push({ x: x + 8, z: 17.4, yaw: 0, scale: 0.92 });
   }
@@ -1945,12 +2125,15 @@ export async function createWorld(scene, physics, onStatus) {
       deckMaterial.roughness = enabled ? 0.46 : 0.86;
       concreteMaterial.roughness = enabled ? 0.56 : 0.86;
     },
-    update(dt, elapsed, activeEvidenceIndex = -1) {
+    update(dt, elapsed, activeEvidenceIndex = -1, viewerPosition = null) {
       beachDistrict.update(elapsed);
+      if (architectureStats.updateDetailLod) {
+        architectureStats.updateDetailLod(viewerPosition, false);
+      }
       for (const car of traffic) {
         car.x += car.dir * (2.4 + Math.sin(elapsed * 0.35 + car.phase) * 0.4) * dt;
-        if (car.x > 235) car.x = -235;
-        if (car.x < -235) car.x = 235;
+        if (car.x > 425) car.x = -425;
+        if (car.x < -425) car.x = 425;
         car.mesh.position.x = car.x;
       }
       for (const item of interactables) {
