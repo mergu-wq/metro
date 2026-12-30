@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 const root = process.cwd();
-const required = ['src/main.js','src/world.js','src/physics.js','src/effects.js','src/investigation.js','src/street-network.js','src/architecture.js','scripts/fetch-miami-streets.mjs','scripts/fetch-miami-cadastral.mjs','scripts/fetch-miami-osm.mjs','scripts/validate-miami-streets.mjs','scripts/validate-miami-urban.mjs','scripts/audit-miami-urban-matches.mjs','scripts/test-architecture.mjs','index.html','styles.css','asset_manifest.json','CREDITS_AND_LICENSES.md'];
+const required = ['src/main.js','src/world.js','src/physics.js','src/effects.js','src/investigation.js','src/street-network.js','src/architecture.js','scripts/fetch-miami-streets.mjs','scripts/fetch-miami-pavement-edges.mjs','scripts/validate-miami-pavement-edges.mjs','scripts/test-pavement-edges.mjs','scripts/fetch-miami-cadastral.mjs','scripts/fetch-miami-osm.mjs','scripts/validate-miami-streets.mjs','scripts/validate-miami-urban.mjs','scripts/audit-miami-urban-matches.mjs','scripts/test-architecture.mjs','index.html','styles.css','asset_manifest.json','CREDITS_AND_LICENSES.md'];
 const errors = [];
 for (const file of required) { try { const stat = await fs.stat(path.join(root,file)); if (!stat.isFile() || stat.size === 0) errors.push(file+' is empty or not a file'); } catch { errors.push(file+' is missing'); } }
 try { JSON.parse(await fs.readFile(path.join(root,'asset_manifest.json'),'utf8')); } catch (error) { errors.push('asset_manifest.json is invalid: '+error.message); }
