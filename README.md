@@ -133,7 +133,7 @@ The expanded beach presentation extends the Lummus Park lawn, boardwalk, sand co
 
 ## Surveyed road-edge integration — v0.10.0
 
-The shared South Beach GIS window now also queries Miami-Dade County's 2022-orthophoto Edge of Pavement linework. The build validates the WGS84 GeoJSON and retains source metadata and attribution. At runtime, a spatial grid matches direction-aligned pavement edges to county street centreline vertices; measured left and right widths drive a variable-width asphalt ribbon and side-specific sidewalk offsets when enough edge samples are available. Missing edge coverage continues to use the previous conservative width fallback rather than inventing a road boundary.
+The shared South Beach GIS window now also queries Miami-Dade County's county-wide EdgeOfPavement layer (MapServer layer 104), whose South Beach geometry is based on the county's 2013 orthophotography update. The newer 2022 Rickenbacker candidate is checked first but its published extent does not intersect this block; the build falls back to the county-wide layer. The WGS84 GeoJSON is validated and source metadata / attribution are retained. At runtime, a spatial grid matches direction-aligned pavement edges to county street centreline vertices; measured left and right widths drive a variable-width asphalt ribbon and side-specific sidewalk offsets when enough edge samples are available. Missing edge coverage continues to use the previous conservative width fallback rather than inventing a road boundary.
 
 This remains a planimetric road-edge source, not a vertical curb survey. Sidewalk surface widths and curb heights are not provided by the linework.
 
