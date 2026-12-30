@@ -5,11 +5,15 @@ import {
 } from "./physics.js";
 import { createWorld } from "./world.js";
 import { createRenderPipeline, createRain, createWetPuddle, setNightEnvironment } from "./effects.js";
+import { normalizeEvidenceState, nextEvidenceIndex, recordEvidence, evidenceProgress } from "./investigation.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
+let basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.6);
+let currentPixelRatio = basePixelRatio;
+let minimumPixelRatio = Math.min(0.9, basePixelRatio);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+renderer.setPixelRatio(currentPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -33,9 +37,41 @@ sun.shadow.camera.near = 1; sun.shadow.camera.far = 230;
 sun.shadow.bias = -0.00018; scene.add(sun);
 const pipeline = createRenderPipeline(renderer, scene, camera);
 const rain = createRain(scene);
+let lowPerformanceWindows = 0, highPerformanceWindows = 0;
+
+function applyRenderScale(nextScale) {
+  const scale = THREE.MathUtils.clamp(nextScale, minimumPixelRatio, basePixelRatio);
+  if (Math.abs(scale - currentPixelRatio) < 0.015) return;
+  currentPixelRatio = scale;
+  renderer.setPixelRatio(currentPixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  pipeline.resize(window.innerWidth, window.innerHeight);
+  $("render-scale").textContent = currentPixelRatio.toFixed(2) + "×";
+}
+
+function adaptRenderScale(fps) {
+  if (fps < 42 && currentPixelRatio > minimumPixelRatio + 0.02) {
+    lowPerformanceWindows++;
+    highPerformanceWindows = 0;
+  } else if (fps > 58 && currentPixelRatio < basePixelRatio - 0.02) {
+    highPerformanceWindows++;
+    lowPerformanceWindows = 0;
+  } else {
+    lowPerformanceWindows = 0;
+    highPerformanceWindows = 0;
+  }
+
+  if (lowPerformanceWindows >= 2) {
+    applyRenderScale(currentPixelRatio - 0.12);
+    lowPerformanceWindows = 0;
+  } else if (highPerformanceWindows >= 5) {
+    applyRenderScale(currentPixelRatio + 0.06);
+    highPerformanceWindows = 0;
+  }
+}
 
 let physics, player, world;
-let playing = false, pointerLocked = false, inVehicle = false;
+let playing = false, pointerLocked = false, inVehicle = false, journalOpen = false;
 let yaw = 0.12, pitch = -0.04, crouching = false, running = false;
 let rainEnabled = false, isDay = false, elapsed = 0, lastFrame = performance.now();
 let frameSamples = 0, fpsLast = performance.now(), lastInteractScan = 0, toastTimer = 0;
@@ -44,12 +80,40 @@ let audioContext = null, footstepBuffer = null, stepDistance = 0;
 let bobPhase = 0, grounded = false;
 const keys = new Set();
 const missionData = [
-  { title: "Saltwater Photograph", short: "01 · Photograph", objective: "Lummus Park yakınındaki ilk kanıtı kaydet." },
-  { title: "Recovered Camera Card", short: "02 · Camera Card", objective: "Ocean Drive üzerindeki kamera kartını bul." },
-  { title: "The Room Key", short: "03 · Room 904", objective: "Otelin servis girişindeki anahtar kartı incele." }
+  {
+    title: "Saltwater Photograph", short: "01 · Photograph", location: "LUMMUS PARK / SOUTH WALK",
+    objective: "Lummus Park'ın güney yürüyüş yolundaki ıslanmış fotoğrafı incele.",
+    journal: "Fotoğrafın arkasında Solana Hotel'in mührü ve 22:14 saati var. Karede, otele girmeden önce aynı beyaz sedanın sahil yolunda beklediği görülüyor.",
+    analysis: "İlk bağlantı: Solana Hotel. Fotoğraf, sedanı olay saatinden önce sahile yerleştiriyor."
+  },
+  {
+    title: "Recovered Camera Card", short: "02 · Camera Card", location: "OCEAN DRIVE / NORTH CURB",
+    objective: "Ocean Drive üzerindeki kırılmış güvenlik kamerasının kartını bul.",
+    journal: "Güvenlik kamerasından çıkan kartta silinmiş bir kayıt kurtarıldı. Plakanın son karakterleri 904 numaralı odaya ait servis fişiyle eşleşiyor.",
+    analysis: "Plaka parçası ve servis fişi, aynı aracı otelin arka girişine bağlıyor."
+  },
+  {
+    title: "The Room Key", short: "03 · Room 904", location: "SOLANA HOTEL / SERVICE WALK",
+    objective: "Solana Hotel'in servis girişinde 904 numaralı odanın kartını ara.",
+    journal: "Anahtar kartın manyetik izi, fotoğraftaki saatten üç dakika sonra kullanıldığını gösteriyor. Kartın üzerindeki tuz kalıntısı fotoğrafla aynı türde.",
+    analysis: "Oda 904, fotoğraf ve kamera kaydıyla aynı zaman çizelgesine oturuyor."
+  },
+  {
+    title: "Harbor Ledger", short: "04 · Ledger", location: "WEST END / SERVICE LANE",
+    objective: "Batı servis yolunda gece teslimatlarını kaydeden defteri bul.",
+    journal: "Defterde gece teslimatları ve sahte oda numaraları var. Son sayfada aynı sedanın limana yaptığı iki sefer kaydedilmiş.",
+    analysis: "Otel kayıtları, liman teslimatlarını gizlemek için kullanılmış olabilir."
+  },
+  {
+    title: "Voice Memo", short: "05 · Voice Memo", location: "NORTH WALK / PARKED SEDAN",
+    objective: "Kuzey yürüyüş yolunda bırakılmış ses kayıt cihazını incele.",
+    journal: "Kayıtta kesilmiş bir mesaj var: 'Gelgit çekilmeden önce kuzey iskelesine getir.' Ses, liman defterindeki ikinci teslimatla aynı geceye ait.",
+    analysis: "Vaka, otel sınırını aşıyor. Sonraki dosya kuzey iskelesine uzanıyor."
+  }
 ];
-let collected = [false, false, false], currentMission = 0;
-const saveKey = "miami-after-hours-save-v2";
+let collected = missionData.map(() => false), currentMission = 0;
+const saveKey = "miami-after-hours-save-v3";
+const legacySaveKey = "miami-after-hours-save-v2";
 
 function initializeFootstepAudio() {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -83,40 +147,82 @@ function showToast(message) {
 function setLoading(message) { $("loading-text").textContent = message; }
 function loadSave() {
   try {
-    const save = JSON.parse(localStorage.getItem(saveKey) || "null");
-    if (save && Array.isArray(save.collected) && save.collected.length === 3) {
-      collected = save.collected.map(Boolean);
-      currentMission = Math.min(2, collected.filter(Boolean).length);
+    const stored = localStorage.getItem(saveKey) || localStorage.getItem(legacySaveKey);
+    const save = JSON.parse(stored || "null");
+    if (save && Array.isArray(save.collected)) {
+      collected = normalizeEvidenceState(save.collected, missionData.length);
+      currentMission = nextEvidenceIndex(collected);
     }
   } catch (error) { console.warn("Save data ignored:", error); }
 }
 function saveProgress() {
-  try { localStorage.setItem(saveKey, JSON.stringify({ collected, currentMission, savedAt: new Date().toISOString(), version: 2 })); }
-  catch (error) { console.warn("Save unavailable:", error); }
+  try {
+    localStorage.setItem(saveKey, JSON.stringify({
+      collected, currentMission, savedAt: new Date().toISOString(), version: 3
+    }));
+  } catch (error) { console.warn("Save unavailable:", error); }
 }
 function renderObjectives() {
+  const progress = evidenceProgress(collected);
   $("objectives").innerHTML = missionData.map((mission, index) =>
     '<div class="objective ' + (collected[index] ? "done" : "") + '">' +
     "<b>" + (collected[index] ? "✓" : String(index + 1).padStart(2, "0")) + "</b>" + mission.short + "</div>"
   ).join("");
-  const count = collected.filter(Boolean).length;
-  $("progress-bar").style.width = (count / 3 * 100) + "%";
-  $("progress-label").textContent = count + " / 3 EVIDENCE LOGGED";
-  $("mission-copy").textContent = count === 3
-    ? "Dosya şimdilik kapandı. Mara'nın bulduğu kayıt, Miami'deki başka bir vakaya uzanıyor."
+  $("progress-bar").style.width = (progress.ratio * 100) + "%";
+  $("progress-label").textContent = progress.found + " / " + progress.total + " EVIDENCE LOGGED";
+  $("mission-copy").textContent = progress.complete
+    ? "Case 01 tamamlandı. Bulunan kayıtlar kuzey iskelesindeki yeni soruşturmanın izini veriyor."
     : missionData[currentMission].objective;
 }
+function renderJournal() {
+  const progress = evidenceProgress(collected);
+  $("journal-status").textContent = progress.complete ? "CASE FILE CLOSED · NEXT LEAD LOCATED" : "INVESTIGATION ACTIVE";
+  $("journal-progress").textContent = progress.found + " / " + progress.total + " RECOVERED";
+  $("journal-list").innerHTML = missionData.map((mission, index) => {
+    const recovered = collected[index];
+    const active = index === currentMission && !recovered;
+    const state = recovered ? "RECOVERED" : active ? "ACTIVE LEAD" : "SEALED";
+    const title = recovered || active ? mission.title : "UNIDENTIFIED EVIDENCE";
+    const detail = recovered ? mission.journal : active ? mission.objective : "Önceki kanıtlar kaydedildiğinde bu iz açılacak.";
+    const note = recovered ? mission.analysis : mission.location;
+    return '<article class="journal-entry ' + (recovered ? "recovered" : active ? "active" : "sealed") + '">' +
+      '<div class="journal-entry-index">' + String(index + 1).padStart(2, "0") + '</div>' +
+      '<div class="journal-entry-body"><div class="journal-entry-state">' + state + '</div>' +
+      '<h3>' + title + '</h3><p>' + detail + '</p><small>' + note + '</small></div>' +
+      '<div class="journal-entry-mark">' + (recovered ? "✓" : active ? "◎" : "—") + '</div></article>';
+  }).join("");
+}
+function setJournalOpen(open) {
+  if (open && !playing) return;
+  journalOpen = Boolean(open);
+  const panel = $("case-journal");
+  panel.classList.toggle("visible", journalOpen);
+  panel.setAttribute("aria-hidden", String(!journalOpen));
+  $("journal-btn").setAttribute("aria-expanded", String(journalOpen));
+  keys.clear();
+  stepDistance = 0;
+  if (journalOpen) {
+    if (pointerLocked) document.exitPointerLock();
+    renderJournal();
+    $("journal-close").focus();
+  } else {
+    $("journal-btn").focus();
+  }
+}
 function missionComplete(index) {
-  if (index !== currentMission || collected[index]) return;
-  collected[index] = true;
-  currentMission = Math.min(2, currentMission + 1);
-  renderObjectives(); saveProgress();
+  const result = recordEvidence(collected, index);
+  if (!result.accepted) return;
+  collected = result.collected;
+  currentMission = result.nextIndex;
+  renderObjectives();
+  renderJournal();
+  saveProgress();
   if (world?.interactables[index]) world.interactables[index].group.visible = false;
-  if (collected.every(Boolean)) showToast("CASE 01 COMPLETE · THE ROOM 904 RECORD IS SAVED");
+  if (result.complete) showToast("CASE 01 COMPLETE · THE NORTH PIER IS THE NEXT LEAD");
   else showToast("EVIDENCE LOGGED · " + missionData[index].title.toUpperCase());
 }
 function updatePrompt() {
-  if (!playing || inVehicle) { $("prompt").classList.remove("visible"); return; }
+  if (!playing || inVehicle || journalOpen) { $("prompt").classList.remove("visible"); return; }
   const p = player.body.translation();
   let nearest = null, nearestDistance = 3.7;
   for (const item of world.interactables) {
@@ -138,7 +244,7 @@ function updatePrompt() {
   $("prompt").classList.remove("visible");
 }
 function interact() {
-  if (!playing || inVehicle) return;
+  if (!playing || inVehicle || journalOpen) return;
   const p = player.body.translation();
   let nearest = null, dist = 3.7;
   for (const item of world.interactables) {
@@ -254,8 +360,18 @@ function onKeyDown(event) {
   if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "control", " "].includes(key)) {
     keys.add(key); if (playing) event.preventDefault();
   }
+  if (key === "j" && !event.repeat && playing) {
+    event.preventDefault();
+    setJournalOpen(!journalOpen);
+    return;
+  }
+  if (key === "escape" && journalOpen) {
+    event.preventDefault();
+    setJournalOpen(false);
+    return;
+  }
   if (key === "e" && !event.repeat) interact();
-  if (key === "f" && !event.repeat) { if (inVehicle) exitVehicle(); else if (world?.vehicle) enterVehicle(); }
+  if (key === "f" && !event.repeat && !journalOpen) { if (inVehicle) exitVehicle(); else if (world?.vehicle) enterVehicle(); }
   if (key === "escape") keys.clear();
 }
 document.addEventListener("keydown", onKeyDown);
@@ -268,9 +384,11 @@ document.addEventListener("mousemove", (event) => {
 });
 document.addEventListener("pointerlockchange", () => {
   pointerLocked = document.pointerLockElement === canvas;
-  $("help").textContent = playing && !pointerLocked && !inVehicle
-    ? "CLICK TO CAPTURE MOUSE · ESC RELEASE"
-    : "WASD MOVE · SHIFT SPRINT · CTRL CROUCH · SPACE JUMP · E INTERACT · F VEHICLE · ESC RELEASE";
+  $("help").textContent = journalOpen
+    ? "CASE FILE OPEN · J / ESC CLOSE"
+    : playing && !pointerLocked && !inVehicle
+      ? "CLICK TO CAPTURE MOUSE · J CASE FILE · ESC RELEASE"
+      : "WASD MOVE · SHIFT SPRINT · CTRL CROUCH · SPACE JUMP · E INTERACT · F VEHICLE · J CASE FILE · ESC RELEASE";
 });
 $("start-btn").addEventListener("click", () => {
   initializeFootstepAudio();
@@ -280,6 +398,8 @@ $("start-btn").addEventListener("click", () => {
 });
 $("weather-btn").addEventListener("click", () => setRain(!rainEnabled));
 $("time-btn").addEventListener("click", () => setDay(!isDay));
+$("journal-btn").addEventListener("click", () => setJournalOpen(!journalOpen));
+$("journal-close").addEventListener("click", () => setJournalOpen(false));
 canvas.addEventListener("click", () => { if (playing && !pointerLocked && !inVehicle) canvas.requestPointerLock?.(); });
 
 async function initialize() {
@@ -312,19 +432,19 @@ async function initialize() {
 function loop(now) {
   const dt = Math.min(0.04, Math.max(0.001, (now - lastFrame) / 1000));
   lastFrame = now; elapsed += dt;
-  if (playing && physics && player && world) {
+  if (playing && !journalOpen && physics && player && world) {
     if (inVehicle) updateVehicle(dt); else updateOnFoot(dt);
     stepPhysics(physics, dt);
     grounded = isPlayerGrounded(physics, player);
     updateCamera(dt);
-    world.update(dt, elapsed);
+    world.update(dt, elapsed, currentMission);
     const p = inVehicle && world.vehicle ? world.vehicle.body.translation() : player.body.translation();
     rain.update(dt, p);
     if (now - lastInteractScan > 120) { updatePrompt(); lastInteractScan = now; }
     updateClock();
     $("mode").textContent = inVehicle ? "DRIVING" : crouching ? "CROUCH" : running ? "SPRINT" : "ON FOOT";
   } else if (world) {
-    world.update(dt, elapsed);
+    world.update(dt, elapsed, currentMission);
     rain.update(dt, new THREE.Vector3(0, 1.7, 0));
   }
   pipeline.composer.render();
@@ -333,6 +453,7 @@ function loop(now) {
     const fps = Math.round(frameSamples * 1000 / (now - fpsLast));
     $("fps").textContent = String(fps);
     $("frame-time").textContent = (1000 / Math.max(1, fps)).toFixed(1) + " ms";
+    adaptRenderScale(fps);
     frameSamples = 0; fpsLast = now;
   }
   requestAnimationFrame(loop);
@@ -341,7 +462,11 @@ window.addEventListener("resize", () => {
   const width = window.innerWidth, height = window.innerHeight;
   camera.aspect = width / height; camera.updateProjectionMatrix();
   renderer.setSize(width, height);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  basePixelRatio = Math.min(window.devicePixelRatio || 1, 1.6);
+  minimumPixelRatio = Math.min(0.9, basePixelRatio);
+  currentPixelRatio = THREE.MathUtils.clamp(currentPixelRatio, minimumPixelRatio, basePixelRatio);
+  renderer.setPixelRatio(currentPixelRatio);
+  $("render-scale").textContent = currentPixelRatio.toFixed(2) + "×";
   pipeline.resize(width, height);
 });
 initialize();
