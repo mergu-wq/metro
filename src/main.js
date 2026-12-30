@@ -297,11 +297,11 @@ async function initialize() {
     });
     $("world-status").textContent = world.buildingSource.includes("lod2")
       ? "SOUTH BEACH · COUNTY LOD2 3D"
-      : world.buildingSource === "miami-dade-2024-footprints"
+      : world.buildingSource === "miami-dade-2018-footprints"
         ? "SOUTH BEACH · MIAMI-DADE 2024 GIS"
         : "SOUTH BEACH · ART DECO FALLBACK";
     $("loading").classList.add("hidden");
-    showToast(world.buildingsLoaded + (world.buildingSource.includes("lod2") ? " COUNTY LOD2 BUILDINGS" : world.buildingSource === "miami-dade-2024-footprints" ? " MIAMI GIS BUILDINGS" : " ART DECO MODELS") + " · " + (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));
+    showToast(world.buildingsLoaded + (world.buildingSource.includes("lod2") ? " COUNTY LOD2 BUILDINGS" : world.buildingSource === "miami-dade-2018-footprints" ? " 2018 MIAMI GIS GAP-FILL" : " ART DECO MODELS") + " · " + (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));
     requestAnimationFrame(loop);
   } catch (error) {
     console.error("MIAMI startup failed:", error);

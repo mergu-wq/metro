@@ -159,6 +159,44 @@ function ringToPath(ring, PathClass) {
   return { path, points };
 }
 
+function buildingFootprintBounds(points) {
+  if (!Array.isArray(points) || points.length < 4) return null;
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (const point of points) {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minZ = Math.min(minZ, -point.y);
+    maxZ = Math.max(maxZ, -point.y);
+  }
+  if (![minX, minZ, maxX, maxZ].every(Number.isFinite)) return null;
+  return { minX, minZ, maxX, maxZ };
+}
+
+function footprintOverlapRatio(a, b) {
+  const width = Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX));
+  const depth = Math.max(0, Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ));
+  const intersection = width * depth;
+  const areaA = Math.max(0, a.maxX - a.minX) * Math.max(0, a.maxZ - a.minZ);
+  const areaB = Math.max(0, b.maxX - b.minX) * Math.max(0, b.maxZ - b.minZ);
+  const smallerArea = Math.min(areaA, areaB);
+  return smallerArea > 1 ? intersection / smallerArea : 0;
+}
+
+function isExistingLod2Footprint(candidate, lod2Bounds) {
+  const candidateCenterX = (candidate.minX + candidate.maxX) * 0.5;
+  const candidateCenterZ = (candidate.minZ + candidate.maxZ) * 0.5;
+  for (const existing of lod2Bounds) {
+    const overlap = footprintOverlapRatio(candidate, existing);
+    if (overlap >= 0.62) return true;
+
+    const existingCenterX = (existing.minX + existing.maxX) * 0.5;
+    const existingCenterZ = (existing.minZ + existing.maxZ) * 0.5;
+    const centerDistance = Math.hypot(candidateCenterX - existingCenterX, candidateCenterZ - existingCenterZ);
+    if (overlap >= 0.28 && centerDistance <= 2.2) return true;
+  }
+  return false;
+}
+
 function polygonFootprintArea(points) {
   let twiceArea = 0;
   for (let i = 0; i < points.length - 1; i++) {
@@ -348,7 +386,8 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
   onStatus("Loading county LiDAR / planimetric LOD2 roof and facade geometry…");
   const shellPositions = [], shellUvs = [], shellColors = [];
   const windowPositions = [], windowUvs = [];
-  const ids = new Set(), palette = [0xd8cdbb, 0xc8d0cf, 0xd8c1ad, 0xc9c9c1, 0xb6c8ce];
+  const ids = new Set(), lod2Bounds = [];
+  const palette = [0xd8cdbb, 0xc8d0cf, 0xd8c1ad, 0xc9c9c1, 0xb6c8ce];
   let loaded = 0, lidarCount = 0, planimetricCount = 0, triangleCount = 0;
   for (const feature of collection.features) {
     const geometry = feature?.geometry, properties = feature?.properties || {};
@@ -356,9 +395,14 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
     const coordinates = collectGeoJsonPositions(geometry.coordinates);
     if (coordinates.length < 9) continue;
     let minElevation = Infinity, maxElevation = -Infinity;
+    let minX = Infinity, maxX = -Infinity, minNorthing = Infinity, maxNorthing = -Infinity;
     for (const coordinate of coordinates) {
       minElevation = Math.min(minElevation, coordinate[2]);
       maxElevation = Math.max(maxElevation, coordinate[2]);
+      minX = Math.min(minX, coordinate[0]);
+      maxX = Math.max(maxX, coordinate[0]);
+      minNorthing = Math.min(minNorthing, coordinate[1]);
+      maxNorthing = Math.max(maxNorthing, coordinate[1]);
     }
     const height = maxElevation - minElevation;
     if (!Number.isFinite(height) || height < 2.5 || height > 250) continue;
@@ -378,6 +422,12 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
     }
     if (!featureTriangles) continue;
     const uniqueId = String(properties.UNIQUEID || "").trim();
+    lod2Bounds.push({
+      minX: minX - MIAMI_MAP_ORIGIN_3857.x,
+      maxX: maxX - MIAMI_MAP_ORIGIN_3857.x,
+      minZ: -(maxNorthing - MIAMI_MAP_ORIGIN_3857.y),
+      maxZ: -(minNorthing - MIAMI_MAP_ORIGIN_3857.y)
+    });
     if (uniqueId) ids.add(uniqueId);
     triangleCount += featureTriangles;
     loaded++;
@@ -410,7 +460,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
   }
   console.info("[Miami LOD2] " + loaded + " buildings / " + triangleCount +
     " triangles (" + lidarCount + " LiDAR, " + planimetricCount + " planimetric)");
-  return { count: loaded, ids, lidarCount, planimetricCount, triangleCount };
+  return { count: loaded, ids, bounds: lod2Bounds, lidarCount, planimetricCount, triangleCount };
 }
 
 function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices) {
@@ -465,27 +515,30 @@ function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positi
   }
 }
 
-async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniqueIds = new Set()) {
+async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniqueIds = new Set(), lod2Bounds = []) {
   const response = await fetch("/assets/geo/south-beach-building-footprints.geojson", { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade footprint data unavailable (" + response.status + ")");
   const collection = await response.json();
   if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
     throw new Error("Miami-Dade footprint GeoJSON is not a FeatureCollection");
   }
-  onStatus("Building South Beach from county LiDAR / footprint records…");
+  onStatus("Filling South Beach building gaps from county 2018 footprints…");
   const geometries = [];
   const windowPositions = [];
   const windowIndices = [];
   const palette = [0xd9c4ad, 0xc4d0c8, 0xd9b3a7, 0xc7c9c3, 0xb9c8cd];
   const heightUnit = String(collection.metadata?.heightUnit || "inconclusive");
-  let loaded = 0;
+  let loaded = 0, uniqueIdDuplicatesSkipped = 0, spatialDuplicatesSkipped = 0;
 
   for (const feature of collection.features) {
     const geometryData = feature?.geometry;
     const properties = feature?.properties || {};
     if (!geometryData) continue;
     const uniqueId = String(properties.UNIQUEID || "").trim();
-    if (uniqueId && excludedUniqueIds.has(uniqueId)) continue;
+    if (uniqueId && excludedUniqueIds.has(uniqueId)) {
+      uniqueIdDuplicatesSkipped++;
+      continue;
+    }
     const polygons = geometryData.type === "Polygon"
       ? [geometryData.coordinates]
       : geometryData.type === "MultiPolygon" ? geometryData.coordinates : [];
@@ -497,6 +550,13 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
       for (const holeRing of (polygon || []).slice(1)) {
         const hole = ringToPath(holeRing, THREE.Path);
         if (hole) shape.holes.push(hole.path);
+      }
+
+      const footprintBounds = buildingFootprintBounds(exterior.points);
+      if (!footprintBounds) continue;
+      if (isExistingLod2Footprint(footprintBounds, lod2Bounds)) {
+        spatialDuplicatesSkipped++;
+        continue;
       }
 
       const height = buildingHeightMeters(properties, heightUnit);
@@ -569,7 +629,10 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
   }
 
   geometries.forEach((geometry) => geometry.dispose());
-  return loaded;
+  console.info("[Miami 2018 gap-fill] " + loaded + " 2D-only buildings kept; " +
+    uniqueIdDuplicatesSkipped + " UNIQUEID duplicates and " + spatialDuplicatesSkipped +
+    " spatial duplicates skipped.");
+  return { count: loaded, uniqueIdDuplicatesSkipped, spatialDuplicatesSkipped };
 }
 
 function addEvidence(scene, specs) {
@@ -633,24 +696,28 @@ export async function createWorld(scene, physics, onStatus) {
   let buildingsLoaded = 0;
   let buildingSource = "art-deco-fallback";
   let lod2UniqueIds = new Set();
+  let lod2Bounds = [];
   let lod2Available = false;
   try {
     const lod2 = await addMiamiLod2Buildings(scene, physics, onStatus);
     buildingsLoaded += lod2.count;
     lod2UniqueIds = lod2.ids;
+    lod2Bounds = lod2.bounds;
     lod2Available = true;
     buildingSource = "miami-dade-lod2";
   } catch (error) {
     console.warn("[Miami-Dade LOD2]", error);
-    onStatus("LOD2 service unavailable; using 2024 county footprints…");
+    onStatus("LOD2 service unavailable; using 2018 county footprints…");
   }
   try {
-    const footprintCount = await addMiamiBuildingFootprints(scene, physics, onStatus, lod2UniqueIds);
-    buildingsLoaded += footprintCount;
-    if (footprintCount && lod2Available) buildingSource = "miami-dade-lod2+2024-footprint-gapfill";
-    else if (footprintCount) buildingSource = "miami-dade-2024-footprints";
+    const footprintResult = await addMiamiBuildingFootprints(
+      scene, physics, onStatus, lod2UniqueIds, lod2Bounds
+    );
+    buildingsLoaded += footprintResult.count;
+    if (footprintResult.count && lod2Available) buildingSource = "miami-dade-lod2+2018-footprint-gapfill";
+    else if (footprintResult.count) buildingSource = "miami-dade-2018-footprints";
   } catch (error) {
-    console.warn("[Miami-Dade 2024 footprints]", error);
+    console.warn("[Miami-Dade 2018 footprint gap-fill]", error);
   }
   if (buildingsLoaded === 0) {
     buildingSource = "generic-glb-fallback";
