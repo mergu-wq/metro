@@ -71,3 +71,12 @@ Original game code in this repository is maintained for the MIAMI — After Hour
 - The game queries an expanded Web Mercator envelope around the South Beach origin and requests WGS84 GeoJSON linework. Those centerlines are converted into the game's local ground-metre coordinate frame.
 - The runtime reconstructs pavement ribbons, offset sidewalks and junction crossings from the centerlines. The source layer does not provide surveyed road-edge or sidewalk polygons, so those widths are game-side estimates and must not be described as survey-grade geometry.
 - Attribution: Miami-Dade County, ITD - GIS.
+
+
+## Additional CC0 photogrammetry PBR materials
+
+- Paving Stones 144 — https://ambientcg.com/view?id=PavingStones144 — 1K JPG maps for the South Beach sidewalk and pedestrian paving.
+- Planks 021 — https://ambientcg.com/view?id=Planks021 — 1K JPG maps for the timber promenade / boardwalk surface.
+- Ground 055 S — https://ambientcg.com/view?id=Ground055S — 1K JPG maps for the Atlantic beach sand.
+
+ambientCG identifies these sets as surface-photogrammetry PBR materials and publishes them under CC0. The build selects Color, NormalGL and Roughness maps when available and downloads the 1K JPG archives during asset preparation. These are real scanned material surfaces, not a photogrammetric 3D scan of the South Beach buildings.

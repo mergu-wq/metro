@@ -8,8 +8,9 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 - Rapier 3D dynamic capsule player body, ray-cast ground probing, fixed 60 Hz physics stepping, static building collision volumes and a drivable rigid-body car.
 - An expanded South Beach district built around Miami-Dade County street centerlines: asphalt road ribbons, offset sidewalks, pedestrian crossings, street-name signs, lamps, tropical planting and a longer Atlantic promenade.
 - Expanded county LOD2 building shells and 2018 footprint gap-fill from the wider South Beach query window, with split roof / facade PBR, batched glazing and Art Deco trim, CC0 fallback models, palm-tree instancing and a GLB vehicle.
-- ambientCG PBR asphalt/concrete materials, used on the expanded road and sidewalk network.
-- SSAO, restrained emissive bloom, one directional key light, controlled local street lights, fog, rain particles, day/night switch and a planar puddle reflection.
+- Dedicated ambientCG PBR surfaces for asphalt, concrete, photogrammetry paving stones, weathered timber boardwalk and beach sand; color, normal and roughness maps respond to the scene lighting.
+- A Lummus Park coastal verge with instanced grass / sea-grape planting, Ocean Drive cafe parasols and seating, curbside parked vehicles, double-yellow centre marking and calibrated street lamps.
+- Atmospheric procedural Miami sky for daytime, night stars and moon, restrained bloom, calibrated key / fill lighting, rain-driven surface wetness, fog, rain particles and planar puddle reflection.
 - Five-step investigation arc with five individually modeled evidence props: a photograph, camera memory card, hotel keycard, harbor ledger and voice recorder.
 - A persistent case journal (J) that records recovered evidence, reveals analysis notes, pauses player simulation while open and migrates existing three-clue v2 saves without discarding progress.
 - Evidence markers animate subtly and distinguish the active lead from unrecovered future clues.
@@ -59,7 +60,7 @@ This is an expanded playable vertical slice, not a completed photorealistic open
 - The player uses a dynamic capsule with basic movement. There is no full animation rig, stair solver, advanced foot IK, or finished crouch collider resizing yet.
 - The vehicle is a rigid-body prototype with a simplified drive model, not a tire/suspension simulation.
 - The traffic route is a small prototype. There is no full traffic-light logic, pedestrian navigation, skeletal NPC animation, police AI, or crowd simulation.
-- SSAO, bloom, weather and planar reflection are wired into the render pipeline. The current free county source provides LOD2 geometry, not a fully textured photogrammetric city mesh; high-density aerial mesh coverage, true photo-textured building facades, volumetric lighting, full-screen weather response and production-grade LOD/occlusion streaming are not implemented.
+- SSAO, restrained bloom, procedural atmospheric sky, rain and roughness-based wet surfaces are implemented. The county source still provides LOD2 geometry rather than a fully textured photogrammetric city mesh; building facades use generic CC0 PBR plus procedural windows and trim, not real facade photographs. There is no verified free city-scale aerial mesh for this exact block, no full volumetric lighting, no production-grade LOD/occlusion streaming, and rain does not create physically simulated puddle accumulation.
 - No browser end-to-end acceptance test has yet certified every control on every device.
 
 Do not describe this repository state as complete. The next milestone should replace estimated road widths with surveyed pavement edges, add facade-quality architecture, rigged animated NPCs, robust mesh collision, vehicle handling and district chunk streaming.
@@ -93,7 +94,7 @@ The 2025 3D CAD Browser Miami city mesh was also reviewed. Its published geograp
 
 The current map window now covers a wider area around the 10th Street & Ocean Drive origin. Building geometry is queried from the county LOD2 and 2018 footprint layers over a 500m × 360m Web Mercator envelope. Street centerlines come from the county's `MapCache/BaseMap / Streets5999to0` layer (layer 26) and are converted from WGS84 into the same local ground-metre frame.
 
-The runtime builds continuous asphalt ribbons from those centerlines, offsets parallel concrete sidewalks, and places zebra crossings where independent street lines intersect. Street names, selected lamp posts and extra palms populate the longer blocks. If the street layer is unavailable, the wider hand-authored main-street fallback remains in place.
+The runtime builds continuous asphalt ribbons from those centerlines, offsets parallel photogrammetry-paved sidewalks, and places zebra crossings where independent street lines intersect. Ocean Drive receives a restrained double-yellow centreline, locally built cafe terrace parasols and furniture, curbside parked-car dressing and low-intensity street lamps. Lummus Park adds an instanced grass verge and sea-grape planting. Dedicated scanned PBR surfaces also cover the timber boardwalk and beach sand. If the street layer is unavailable, the wider hand-authored main-street fallback remains in place.
 
 The Atlantic edge is also longer: a boardwalk, sand strip, animated low-amplitude water surface, shoreline foam, fourteen beach umbrella / lounger sets and two Miami-style lifeguard towers extend the beach scene. The added beach props and the road-width / sidewalk geometry are authored presentation assets; they are not claimed as source GIS features.
 

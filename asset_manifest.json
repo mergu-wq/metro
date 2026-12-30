@@ -74,6 +74,42 @@
         "NormalGL",
         "Roughness"
       ]
+    },
+    {
+      "name": "PavingStones144_1K-JPG",
+      "source": "ambientCG",
+      "license": "CC0",
+      "technique": "Surface Photogrammetry",
+      "role": "Photogrammetry-derived Miami sidewalk and pedestrian paving PBR",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
+    },
+    {
+      "name": "Planks021_1K-JPG",
+      "source": "ambientCG",
+      "license": "CC0",
+      "technique": "Surface Photogrammetry",
+      "role": "Weathered timber promenade and boardwalk PBR",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
+    },
+    {
+      "name": "Ground055S_1K-JPG",
+      "source": "ambientCG",
+      "license": "CC0",
+      "technique": "Surface Photogrammetry",
+      "role": "Beach sand PBR with fine surface relief",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
     }
   ],
   "runtimeDependencies": [
@@ -106,7 +142,12 @@
     "2015 LOD2 roof planes are rendered with a separate Concrete047A CC0 PBR material; wall planes retain PaintedPlaster017 CC0 PBR.",
     "LOD2 facade glazing is enhanced with batched warm-metal frames, central mullions and restrained floor stringcourses; these are procedural render details, not photographed building textures.",
     "The playable district now queries an expanded 500m by 360m county GIS window and renders Miami-Dade road centerlines as street ribbons with parallel sidewalk strips and pedestrian crossings.",
-    "The road network is an approximation derived from county centerlines; the layer does not supply measured curb-to-curb widths or complete sidewalk polygons."
+    "The road network is an approximation derived from county centerlines; the layer does not supply measured curb-to-curb widths or complete sidewalk polygons.",
+    "Sidewalks now use a dedicated photogrammetry-derived PavingStones144 CC0 PBR set; the Atlantic promenade uses Planks021; beach sand uses Ground055S, each with albedo, normal and roughness maps when supplied.",
+    "Ocean Drive gains double-yellow center marking, locally generated Art Deco cafe terrace seating, restrained pole lighting and curbside parked vehicle dressing; these are original presentation assets rather than county GIS features.",
+    "Lummus Park is represented by a coastal lawn with deterministic instanced grass tufts and sea-grape shrub planting; beach furniture and planted verge remain game-side approximations.",
+    "The day/night cycle uses a procedural atmospheric Sky shader, star field and moon disc; local light intensity and bloom are calibrated to avoid excessive neon clipping.",
+    "Rain toggles PBR surface roughness to simulate wet asphalt, paving, deck and concrete; this is a material response rather than a full dynamic puddle simulation."
   ],
   "geographicData": [
     {
@@ -155,5 +196,5 @@
       "note": "Street widths are presentation estimates because this layer supplies centerlines, not surveyed pavement edges."
     }
   ],
-  "version": "0.6.0"
+  "version": "0.7.0"
 }

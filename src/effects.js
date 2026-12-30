@@ -5,16 +5,18 @@ import { SSAOPass } from "three/addons/postprocessing/SSAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
+import { Sky } from "three/addons/objects/Sky.js";
 
 export function createRenderPipeline(renderer, scene, camera) {
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const ssao = new SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
-  ssao.kernelRadius = 9;
+  ssao.kernelRadius = 8;
   ssao.minDistance = 0.002;
-  ssao.maxDistance = 0.14;
+  ssao.maxDistance = 0.12;
   composer.addPass(ssao);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.45, 0.28, 1.18);
+  // Keep emissive signs legible without washing out the whole night street.
+  const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.22, 0.22, 1.24);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   return {
@@ -26,6 +28,47 @@ export function createRenderPipeline(renderer, scene, camera) {
     },
     setBloom(value) { bloom.strength = value; }
   };
+}
+
+export function createMiamiAtmosphere(scene) {
+  const sky = new Sky();
+  sky.scale.setScalar(900);
+  sky.material.uniforms.turbidity.value = 8.2;
+  sky.material.uniforms.rayleigh.value = 2.25;
+  sky.material.uniforms.mieCoefficient.value = 0.0042;
+  sky.material.uniforms.mieDirectionalG.value = 0.82;
+  sky.material.uniforms.sunPosition.value.set(-0.34, 0.62, 0.71).normalize();
+  sky.visible = false;
+  scene.add(sky);
+
+  const count = 460;
+  const positions = new Float32Array(count * 3);
+  for (let index = 0; index < count; index++) {
+    const azimuth = Math.random() * Math.PI * 2;
+    const elevation = 0.12 + Math.random() * 1.28;
+    const radius = 845;
+    const horizontal = Math.cos(elevation) * radius;
+    positions[index * 3] = Math.cos(azimuth) * horizontal;
+    positions[index * 3 + 1] = Math.sin(elevation) * radius;
+    positions[index * 3 + 2] = Math.sin(azimuth) * horizontal;
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({
+    color: 0xdbe7ee, size: 1.25, sizeAttenuation: false,
+    transparent: true, opacity: 0.72, depthWrite: false, fog: false
+  }));
+  stars.name = "South Beach night sky stars";
+  stars.visible = true;
+  scene.add(stars);
+
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(2.15, 18, 14),
+    new THREE.MeshBasicMaterial({ color: 0xd7e1e5, toneMapped: false }));
+  moon.position.set(-335, 260, -650);
+  moon.name = "Soft moon disc above the Atlantic";
+  scene.add(moon);
+  scene.userData.miamiAtmosphere = { sky, stars, moon };
+  return scene.userData.miamiAtmosphere;
 }
 
 export function createWetPuddle(scene) {
@@ -84,19 +127,37 @@ export function createRain(scene, count = 1600) {
 }
 
 export function setNightEnvironment(scene, keyLight, fillLight, lamps, isDay) {
+  const atmosphere = scene.userData.miamiAtmosphere;
   if (isDay) {
     scene.background.set(0x87aab7);
-    scene.fog.color.set(0x8aaab3);
-    scene.fog.density = 0.0015;
-    keyLight.intensity = 2.4;
-    fillLight.intensity = 0.48;
+    scene.fog.color.set(0x91aeb8);
+    scene.fog.density = 0.00135;
+    keyLight.color.set(0xffdfbd);
+    keyLight.position.set(-76, 132, 104);
+    keyLight.intensity = 2.25;
+    fillLight.color.set(0xb7d4df);
+    fillLight.intensity = 0.58;
+    if (atmosphere) {
+      atmosphere.sky.visible = true;
+      atmosphere.stars.visible = false;
+      atmosphere.moon.visible = false;
+      atmosphere.sky.material.uniforms.sunPosition.value.set(-0.38, 0.66, 0.64).normalize();
+    }
     lamps.forEach((lamp) => { lamp.visible = false; });
   } else {
     scene.background.set(0x07121c);
-    scene.fog.color.set(0x101b27);
-    scene.fog.density = 0.0026;
-    keyLight.intensity = 0.42;
-    fillLight.intensity = 0.13;
+    scene.fog.color.set(0x111c2a);
+    scene.fog.density = 0.00235;
+    keyLight.color.set(0x91a9c6);
+    keyLight.position.set(-76, 132, 104);
+    keyLight.intensity = 0.32;
+    fillLight.color.set(0x8ba9bc);
+    fillLight.intensity = 0.18;
+    if (atmosphere) {
+      atmosphere.sky.visible = false;
+      atmosphere.stars.visible = true;
+      atmosphere.moon.visible = true;
+    }
     lamps.forEach((lamp) => { lamp.visible = true; });
   }
 }
