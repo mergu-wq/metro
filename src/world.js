@@ -30,9 +30,9 @@ function loadPbr(prefix, repeatX, repeatY) {
     color: load("color", THREE.SRGBColorSpace),
     normal: load("normal"),
     roughness: load("roughness"),
-    ao: ["asphalt", "concrete", "metal"].includes(prefix) ? load("ao") : null,
+    ao: ["concrete", "pavers", "deck", "sand"].includes(prefix) ? load("ao") : null,
     metalness: prefix === "metal" ? load("metalness") : null,
-    displacement: prefix === "metal" ? load("displacement") : null
+    displacement: ["asphalt", "metal"].includes(prefix) ? load("displacement") : null
   };
 }
 function addRoadMark(scene, x, z, width, depth, material) {
@@ -2178,7 +2178,8 @@ export async function createWorld(scene, physics, onStatus) {
   });
   const asphaltMaterial = new THREE.MeshPhysicalMaterial({
     map: asphalt.color, normalMap: asphalt.normal, roughnessMap: asphalt.roughness,
-    aoMap: asphalt.ao, roughness: 0.72, metalness: 0.03, color: 0x92999a,
+    aoMap: asphalt.ao, bumpMap: asphalt.displacement, bumpScale: 0.008,
+    roughness: 0.72, metalness: 0.03, color: 0x92999a,
     clearcoat: 0.06, clearcoatRoughness: 0.62
   });
   const concreteMaterial = new THREE.MeshStandardMaterial({
