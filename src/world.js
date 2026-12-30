@@ -29,7 +29,9 @@ function loadPbr(prefix, repeatX, repeatY) {
     color: load("color", THREE.SRGBColorSpace),
     normal: load("normal"),
     roughness: load("roughness"),
-    ao: prefix === "concrete" ? load("ao") : null
+    ao: ["concrete", "metal"].includes(prefix) ? load("ao") : null,
+    metalness: prefix === "metal" ? load("metalness") : null,
+    displacement: prefix === "metal" ? load("displacement") : null
   };
 }
 function addRoadMark(scene, x, z, width, depth, material) {
@@ -38,20 +40,26 @@ function addRoadMark(scene, x, z, width, depth, material) {
   mesh.receiveShadow = true;
   scene.add(mesh);
 }
-function makeLamp(scene, x, z, lamps) {
-  const metal = new THREE.MeshStandardMaterial({ color: 0x202a2b, metalness: 0.72, roughness: 0.38 });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.12, 6.4, 10), metal);
-  pole.position.set(x, 3.2, z); pole.castShadow = true; scene.add(pole);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.075, 0.075), metal);
-  arm.position.set(x + 0.53, 6.2, z); scene.add(arm);
-  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.13, 0.3),
-    new THREE.MeshStandardMaterial({ color: 0x263031, metalness: 0.55, roughness: 0.32 }));
-  housing.position.set(x + 1.05, 6.15, z); scene.add(housing);
-  const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16),
-    new THREE.MeshBasicMaterial({ color: 0xffd8a0, side: THREE.DoubleSide }));
-  emitter.rotation.x = -Math.PI / 2; emitter.position.set(x + 1.05, 6.07, z); scene.add(emitter);
-  const light = new THREE.PointLight(0xffc98d, 1.65, 10, 2);
-  light.position.set(x + 1.05, 5.95, z); scene.add(light); lamps.push(light);
+function addNeon(scene, x, y, z, label) {
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.1, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x101719, metalness: 0.4, roughness: 0.48 })));
+  const canvas = document.createElement("canvas");
+  canvas.width = 512; canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = "bold 64px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.shadowColor = "#ff6c9b"; ctx.shadowBlur = 24; ctx.fillStyle = "#ff8bb4";
+  ctx.fillText(label, 256, 64);
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.7, 0.82),
+    new THREE.MeshStandardMaterial({
+      map: texture, emissiveMap: texture, emissive: 0xff4f93,
+      emissiveIntensity: 1.65, roughness: 0.46, metalness: 0.04,
+      transparent: true, side: THREE.DoubleSide
+    }));
+  sign.position.z = 0.095; group.add(sign);
+  group.position.set(x, y, z); scene.add(group);
 }
 function addNeon(scene, x, y, z, label) {
   const group = new THREE.Group();
@@ -126,18 +134,34 @@ async function addInstancedPalms(scene, placements) {
   });
   return instances;
 }
-function addStreetFurniture(scene, lamps) {
+function addStreetFurniture(scene, lamps, metalMaterial) {
+  const placements = [];
   for (let x = -78; x <= 82; x += 32) {
-    makeLamp(scene, x, -12.1, lamps);
-    makeLamp(scene, x + 16, 12.1, lamps);
+    placements.push({ x, z: -12.1, yaw: 0 });
+    placements.push({ x: x + 16, z: 12.1, yaw: Math.PI });
   }
+  addInstancedStreetLampBatch(scene, placements, lamps, metalMaterial);
   addNeon(scene, -30, 10.4, -22.5, "OCEAN");
   addNeon(scene, 31, 11.4, 22.5, "MOTEL");
-  const bollardMat = new THREE.MeshStandardMaterial({ color: 0x555e5b, metalness: 0.68, roughness: 0.4 });
+
+  const bollardCount = 84;
+  const bollards = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.11, 0.13, 0.82, 10),
+    new THREE.MeshStandardMaterial({ color: 0x555e5b, metalness: 0.68, roughness: 0.4 }),
+    bollardCount
+  );
+  const dummy = new THREE.Object3D();
+  let index = 0;
   for (let x = -82; x <= 82; x += 4) for (const z of [-10.2, 10.2]) {
-    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.82, 10), bollardMat);
-    bollard.position.set(x, 0.41, z); bollard.castShadow = true; scene.add(bollard);
+    dummy.position.set(x, 0.41, z);
+    dummy.updateMatrix();
+    bollards.setMatrixAt(index++, dummy.matrix);
   }
+  bollards.count = index;
+  bollards.instanceMatrix.needsUpdate = true;
+  bollards.castShadow = true;
+  bollards.name = "Instanced Ocean Drive promenade bollards";
+  scene.add(bollards);
 }
 
 function ringToPath(ring, PathClass) {
