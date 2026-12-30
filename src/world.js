@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import { addGround, addStaticBuildingBox, addStaticTrimesh, createVehicleBody } from "./physics.js";
 import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGround } from "./geo-projection.js";
 import { buildStreetRibbon, cleanStreetPath, offsetStreetPath, createPavementEdgeIndex, samplePavementEdgeWidths, offsetStreetPathByWidths, buildPavementRibbon } from "./street-network.js";
@@ -1978,10 +1979,12 @@ function addBeachFurniture(scene) {
 const ATLANTIC_WATER_VERTEX_SHADER = `
   uniform float uTime;
   uniform float uStorm;
+  uniform mat4 uReflectionMatrix;
   uniform vec2 uWind;
   varying vec3 vWorldPosition;
   varying vec3 vWorldNormal;
   varying vec2 vWaveUv;
+  varying vec4 vReflectionCoord;
   float waveHeight(vec2 p, float t) {
     return sin(p.x * 0.055 + t * 0.62) * 0.18
       + sin(p.y * 0.11 - t * 0.48) * 0.085
@@ -2004,6 +2007,7 @@ const ATLANTIC_WATER_VERTEX_SHADER = `
     vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
     vWorldPosition = worldPosition.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * localNormal);
+    vReflectionCoord = uReflectionMatrix * worldPosition;
     vWaveUv = p * 0.035;
     gl_Position = projectionMatrix * viewMatrix * worldPosition;
   }
@@ -2011,6 +2015,7 @@ const ATLANTIC_WATER_VERTEX_SHADER = `
 
 const ATLANTIC_WATER_FRAGMENT_SHADER = `
   uniform float uTime;
+  uniform sampler2D uReflectionMap;
   uniform float uDay;
   uniform float uRain;
   uniform float uStorm;
@@ -2033,6 +2038,8 @@ const ATLANTIC_WATER_FRAGMENT_SHADER = `
     float fresnel = pow(1.0 - max(dot(normal, viewDirection), 0.0), 4.0);
     vec3 reflectedSky = mix(vec3(0.012, 0.034, 0.068), vec3(0.34, 0.56, 0.65), uDay);
     color = mix(color, reflectedSky, fresnel * 0.48);
+    vec3 planarReflection = texture2DProj(uReflectionMap, vReflectionCoord).rgb;
+    color = mix(color, planarReflection, clamp(fresnel * 0.58 + 0.035, 0.0, 0.64));
     float specularPower = mix(128.0, 28.0, uRain);
     specularPower = mix(specularPower, 18.0, uStorm * 0.72);
     float specular = pow(max(dot(reflect(-sunDirection, normal), viewDirection), 0.0), specularPower);
@@ -2079,9 +2086,25 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
   }
 
   const waterGeometry = new THREE.PlaneGeometry(540, 680, 110, 136);
+  const waterReflector = new Reflector(new THREE.PlaneGeometry(540, 680), {
+    clipBias: 0.003,
+    textureWidth: 512,
+    textureHeight: 512,
+    color: 0x405c65
+  });
+  waterReflector.rotation.x = -Math.PI / 2;
+  waterReflector.position.set(370, -0.172, 0);
+  waterReflector.material.transparent = true;
+  waterReflector.material.opacity = 0;
+  waterReflector.material.depthWrite = false;
+  waterReflector.name = "Atlantic planar scene reflection capture";
+  scene.add(waterReflector);
+
   const waterMaterial = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
+      uReflectionMap: { value: waterReflector.getRenderTarget().texture },
+      uReflectionMatrix: { value: waterReflector.material.uniforms.textureMatrix.value },
       uDay: { value: 0 },
       uRain: { value: 0 },
       uStorm: { value: 0 },
@@ -2098,8 +2121,20 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
   water.rotation.x = -Math.PI / 2;
   water.position.set(370, -0.15, 0);
   water.receiveShadow = true;
-  water.name = "Atlantic procedural water — Fresnel reflections, multi-scale waves and shoreline foam";
+  water.name = "Atlantic water — real planar scene reflection, Fresnel, multi-scale waves and shoreline foam";
   scene.add(water);
+  const renderPlanarCapture = waterReflector.onBeforeRender;
+  waterReflector.onBeforeRender = function(renderer, activeScene, activeCamera) {
+    const wasVisible = water.visible;
+    water.visible = false;
+    try {
+      renderPlanarCapture.call(this, renderer, activeScene, activeCamera);
+      waterMaterial.uniforms.uReflectionMap.value = this.material.uniforms.tDiffuse.value;
+      waterMaterial.uniforms.uReflectionMatrix.value.copy(this.material.uniforms.textureMatrix.value);
+    } finally {
+      water.visible = wasVisible;
+    }
+  };
 
   addBeachFurniture(scene);
   return {
