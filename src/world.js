@@ -660,21 +660,69 @@ function createLod2Geometry(positions, uvs, colors = null) {
   geometry.computeBoundingSphere();
   return geometry;
 }
-async function addMiamiLod2Buildings(scene, physics, onStatus) {
+function addRooftopEquipment(scene, bounds, height, seed, style) {
+  if (height < 9 || seed % 3 === 1) return;
+  const group = new THREE.Group();
+  const shell = new THREE.MeshStandardMaterial({ color: 0x9aa19c, metalness: 0.42, roughness: 0.56 });
+  const grille = new THREE.MeshStandardMaterial({ color: 0x39464a, metalness: 0.64, roughness: 0.38 });
+  const base = Math.max(0.25, height - 1.35);
+  const centerX = (bounds.minX + bounds.maxX) * 0.5;
+  const centerZ = (bounds.minZ + bounds.maxZ) * 0.5;
+  const count = style === "hotel" ? 3 : 2;
+  for (let index = 0; index < count; index++) {
+    const unit = new THREE.Group();
+    const width = index === 0 ? 1.55 : 1.05;
+    const depth = index === 0 ? 1.15 : 0.9;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(width, 0.92, depth), shell);
+    body.position.y = 0.48; body.castShadow = true; unit.add(body);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, 0.12, depth + 0.12), grille);
+    cap.position.y = 0.99; unit.add(cap);
+    for (let side = -1; side <= 1; side += 2) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.54, depth * 0.6), grille);
+      vent.position.set(side * (width * 0.5 - 0.08), 0.48, 0); unit.add(vent);
+    }
+    unit.position.set((index - (count - 1) * 0.5) * 1.85, base, (seed % 2 ? 0.65 : -0.65));
+    group.add(unit);
+  }
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(
+    Math.min(8, bounds.maxX - bounds.minX - 0.8), 0.24,
+    Math.min(5, bounds.maxZ - bounds.minZ - 0.8)
+  ), new THREE.MeshStandardMaterial({ color: 0xb5b1a6, roughness: 0.86 }));
+  parapet.position.set(0, base - 0.18, 0);
+  group.add(parapet);
+  group.position.set(centerX, 0, centerZ);
+  group.name = "Rooftop service equipment and screened plant";
+  scene.add(group);
+}
+
+function addBatchedArchitectureMesh(scene, positions, uvs, name, material) {
+  if (!positions.length) return;
+  const geometry = createLod2Geometry(positions, uvs);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = name;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+
+async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}) {
   const response = await fetch(new URL("../assets/geo/south-beach-lod2-buildings.geojson", import.meta.url), { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade LOD2 MultiPatch data unavailable (" + response.status + ")");
   const collection = await response.json();
   if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
     throw new Error("Miami-Dade LOD2 data is not a GeoJSON FeatureCollection");
   }
-  onStatus("Loading county LiDAR / planimetric LOD2 roof and facade geometry…");
+  onStatus("Building hotel-grade facade detail from county LOD2 geometry and local historic records…");
   const shellPositions = [], shellUvs = [], shellColors = [];
   const roofPositions = [], roofUvs = [], roofColors = [];
   const windowPositions = [], windowUvs = [];
   const trimPositions = [], trimUvs = [];
+  const awningPositions = [], awningUvs = [];
+  const balconyPositions = [], balconyUvs = [];
   const ids = new Set(), lod2Bounds = [];
   const palette = [0xd8cdbb, 0xc8d0cf, 0xd8c1ad, 0xc9c9c1, 0xb6c8ce];
   let loaded = 0, lidarCount = 0, planimetricCount = 0, triangleCount = 0;
+  let osmMatched = 0, hotelMatched = 0, historicMatched = 0, rooftopCount = 0;
   for (const feature of collection.features) {
     const geometry = feature?.geometry, properties = feature?.properties || {};
     if (!geometry) continue;
@@ -695,6 +743,31 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
     const polygons = geometry.type === "Polygon" ? [geometry.coordinates]
       : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
     if (!polygons.length) continue;
+
+    const localSouthWest = webMercatorToLocalGround(minX, minNorthing);
+    const localNorthEast = webMercatorToLocalGround(maxX, maxNorthing);
+    const buildingBounds = {
+      minX: localSouthWest.x, maxX: localNorthEast.x,
+      minZ: -localNorthEast.northing, maxZ: -localSouthWest.northing
+    };
+    const osmFeature = matchUrbanFeature(buildingBounds, urbanContext.osmBuildings, 0.22);
+    const parcelFeature = matchUrbanFeature(buildingBounds, urbanContext.parcels, 0.24);
+    const historicFeature = matchUrbanFeature(buildingBounds, urbanContext.historicSites, 0.28);
+    const tags = osmFeature?.properties || {};
+    const parcel = parcelFeature?.properties || {};
+    const historic = historicFeature?.properties || {};
+    const style = classifyBuildingArchitecture(tags, parcel, historic);
+    const seed = stableArchitectureSeed(properties.UNIQUEID || properties.OBJECTID || loaded);
+    if (osmFeature) osmMatched++;
+    if (String(tags.tourism || "").match(/hotel|motel|hostel|guest_house/) ||
+        /hotel|motel/i.test(String(parcel.DOR_DESC || ""))) hotelMatched++;
+    if (historicFeature) historicMatched++;
+
+    const detailContext = {
+      style, seed,
+      awningPositions, awningUvs, balconyPositions, balconyUvs,
+      signFace: null
+    };
     const source = String(properties.SOURCE || "").toUpperCase();
     const objectId = Number(properties.OBJECTID ?? loaded);
     const color = new THREE.Color(palette[Math.abs(objectId) % palette.length]);
@@ -706,19 +779,25 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
         polygon, minElevation, color,
         shellPositions, shellUvs, shellColors,
         roofPositions, roofUvs, roofColors,
-        windowPositions, windowUvs, trimPositions, trimUvs
+        windowPositions, windowUvs, trimPositions, trimUvs, detailContext
       );
     }
     if (!featureTriangles) continue;
+
+    const facadeName = tags.name || historic.Name || historic.Hist_Site || "";
+    if (detailContext.signFace && facadeName) {
+      addFacadeNameSign(scene, detailContext.signFace, facadeName, style);
+    }
+    if (detailContext.signFace && (style === "hotel" || style === "tropical-deco") && seed % 4 === 1) {
+      addNauticalPorthole(scene, detailContext.signFace, seed);
+    }
+    if (height > 9) {
+      addRooftopEquipment(scene, buildingBounds, height, seed, style);
+      if (seed % 3 !== 1) rooftopCount++;
+    }
+
     const uniqueId = String(properties.UNIQUEID || "").trim();
-    const lod2SouthWest = webMercatorToLocalGround(minX, minNorthing);
-    const lod2NorthEast = webMercatorToLocalGround(maxX, maxNorthing);
-    lod2Bounds.push({
-      minX: lod2SouthWest.x,
-      maxX: lod2NorthEast.x,
-      minZ: -lod2NorthEast.northing,
-      maxZ: -lod2SouthWest.northing
-    });
+    lod2Bounds.push(buildingBounds);
     if (uniqueId) ids.add(uniqueId);
     triangleCount += featureTriangles;
     loaded++;
@@ -741,7 +820,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
     color: 0xe1d6c6, vertexColors: true, roughness: 0.84, metalness: 0.015, side: THREE.DoubleSide
   });
   const mesh = new THREE.Mesh(geometry, shellMaterial);
-  mesh.name = "Miami-Dade LOD2 LiDAR / planimetric MultiPatch buildings";
+  mesh.name = "Miami-Dade LOD2 building shells with real county geometry";
   mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
 
   if (roofPositions.length) {
@@ -753,7 +832,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
       side: THREE.DoubleSide
     });
     const roofMesh = new THREE.Mesh(roofGeometry, roofMaterial);
-    roofMesh.name = "Miami-Dade LOD2 roof planes with separate concrete PBR";
+    roofMesh.name = "LOD2 roofs with separate concrete PBR";
     roofMesh.castShadow = true; roofMesh.receiveShadow = true; scene.add(roofMesh);
   }
   if (windowPositions.length) {
@@ -766,23 +845,39 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
       clearcoatRoughness: 0.12, emissive: 0x071821, emissiveIntensity: 0.16, side: THREE.DoubleSide
     });
     const windows = new THREE.Mesh(windowGeometry, glass);
-    windows.name = "Batched LOD2 facade glazing";
+    windows.name = "Batched hotel storefront glass, doors and facade glazing";
     windows.castShadow = false; windows.receiveShadow = false; scene.add(windows);
   }
   if (trimPositions.length) {
-    const trimGeometry = createLod2Geometry(trimPositions, trimUvs);
     const trimMaterial = new THREE.MeshStandardMaterial({
-      color: 0xb9a17f, metalness: 0.34, roughness: 0.52,
-      side: THREE.DoubleSide
+      color: 0xb9a17f, metalness: 0.34, roughness: 0.52, side: THREE.DoubleSide
     });
-    const trims = new THREE.Mesh(trimGeometry, trimMaterial);
-    trims.name = "Batched Art Deco window frames, mullions and floor stringcourses";
-    trims.castShadow = false; trims.receiveShadow = true; scene.add(trims);
+    addBatchedArchitectureMesh(scene, trimPositions, trimUvs,
+      "Warm metal Art Deco window frames, mullions and horizontal friezes", trimMaterial);
+  }
+  if (awningPositions.length) {
+    const awningMaterial = new THREE.MeshStandardMaterial({
+      color: 0xd7c7a7, metalness: 0.16, roughness: 0.66, side: THREE.DoubleSide
+    });
+    addBatchedArchitectureMesh(scene, awningPositions, awningUvs,
+      "Projecting concrete eyebrows, hotel entrance frames and stepped facade crowns", awningMaterial);
+  }
+  if (balconyPositions.length) {
+    const balconyMaterial = new THREE.MeshStandardMaterial({
+      color: 0xa9a99e, metalness: 0.64, roughness: 0.36, side: THREE.DoubleSide
+    });
+    addBatchedArchitectureMesh(scene, balconyPositions, balconyUvs,
+      "Art Deco balcony slabs and Streamline deck railings", balconyMaterial);
   }
   console.info("[Miami LOD2] " + loaded + " buildings / " + triangleCount +
-    " triangles (" + lidarCount + " LiDAR, " + planimetricCount +
-    " planimetric; separate roofs + framed glazing)");
-  return { count: loaded, ids, bounds: lod2Bounds, lidarCount, planimetricCount, triangleCount };
+    " shell triangles; " + osmMatched + " OSM matches, " + hotelMatched +
+    " hotel / motel tags, " + historicMatched + " historic parcel matches, " +
+    rooftopCount + " rooftop service groups; " + lidarCount + " LiDAR, " +
+    planimetricCount + " planimetric.");
+  return {
+    count: loaded, ids, bounds: lod2Bounds, lidarCount, planimetricCount,
+    triangleCount, osmMatched, hotelMatched, historicMatched, rooftopCount
+  };
 }
 
 function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices) {
