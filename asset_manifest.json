@@ -102,7 +102,9 @@
     "The separate 2018 BuildingFootprint2D gap-fill layer has zero matching UNIQUEID records in the South Beach LOD2 extract; its HEIGHT unit stays inconclusive and 2D-only buildings use an 8.5m fallback.",
     "When 2018 footprint IDs differ from the LOD2 feature IDs, a footprint-bounds overlap test suppresses duplicate buildings before the 2D gap-fill mesh is created.",
     "EPSG:3857 LOD2 coordinates and WGS84 footprints are both converted into the same local ground-metre frame using the Web Mercator latitude scale correction.",
-    "Commercial photogrammetry candidates were evaluated but not imported: Aerometrex requires a quote; 3D CAD Browser Miami 2025 excludes South Beach in its published bounds and requires a paid account."
+    "Commercial photogrammetry candidates were evaluated but not imported: Aerometrex requires a quote; 3D CAD Browser Miami 2025 excludes South Beach in its published bounds and requires a paid account.",
+    "2015 LOD2 roof planes are rendered with a separate Concrete047A CC0 PBR material; wall planes retain PaintedPlaster017 CC0 PBR.",
+    "LOD2 facade glazing is enhanced with batched warm-metal frames, central mullions and restrained floor stringcourses; these are procedural render details, not photographed building textures."
   ],
   "geographicData": [
     {
@@ -140,5 +142,5 @@
       "note": "County-wide Web Mercator extent includes Miami Beach."
     }
   ],
-  "version": "0.4.2"
+  "version": "0.4.3"
 }

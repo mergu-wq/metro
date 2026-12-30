@@ -277,8 +277,13 @@ function pointInRing2D(x, y, ring) {
   }
   return inside;
 }
-function pushLod2WindowQuad(corners, normal, positions, uvs) {
-  const points = corners.map((point) => point.clone().addScaledVector(normal, 0.035));
+function pushLod2DetailQuad(corners2D, planeOrigin, basisU, basisV, normal, positions, uvs, offset = 0.035) {
+  const points = corners2D.map((point) =>
+    planeOrigin.clone()
+      .addScaledVector(basisU, point.x)
+      .addScaledVector(basisV, point.y)
+      .addScaledVector(normal, offset)
+  );
   const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
   for (const index of [0, 1, 2, 0, 2, 3]) {
     const point = points[index];
@@ -286,7 +291,7 @@ function pushLod2WindowQuad(corners, normal, positions, uvs) {
     uvs.push(uv[index][0], uv[index][1]);
   }
 }
-function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal, positions, uvs) {
+function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal, positions, uvs, trimPositions, trimUvs) {
   if (Math.abs(normal.y) > 0.38 || outer2D.length < 4) return;
   const minU = Math.min(...outer2D.map((point) => point.x));
   const maxU = Math.max(...outer2D.map((point) => point.x));
@@ -299,25 +304,67 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal, p
   if (floorHeight < 2.25) return;
   const windowHeight = Math.min(1.38, floorHeight * 0.58);
   const windowWidth = 1.15;
+
   for (let floor = 0; floor < floors; floor++) {
     const bottom = minV + floor * floorHeight + (floorHeight - windowHeight) * 0.5;
     const top = bottom + windowHeight;
     if (bottom < minV + 0.18 || top > maxV - 0.18) continue;
     for (let centerU = minU + 1.65; centerU <= maxU - 1.65; centerU += 2.75) {
       const left = centerU - windowWidth / 2, right = centerU + windowWidth / 2;
-      const corners2D = [
+      const frameLeft = left - 0.085, frameRight = right + 0.085;
+      const frameBottom = bottom - 0.085, frameTop = top + 0.085;
+      const frameBounds = [
+        new THREE.Vector2(frameLeft, frameBottom),
+        new THREE.Vector2(frameRight, frameBottom),
+        new THREE.Vector2(frameRight, frameTop),
+        new THREE.Vector2(frameLeft, frameTop)
+      ];
+      if (!frameBounds.every((point) => pointInRing2D(point.x, point.y, outer2D))) continue;
+
+      pushLod2DetailQuad([
         new THREE.Vector2(left, bottom), new THREE.Vector2(right, bottom),
         new THREE.Vector2(right, top), new THREE.Vector2(left, top)
+      ], planeOrigin, basisU, basisV, normal, positions, uvs, 0.036);
+
+      // Four warm-metal frame rails and a central mullion are batched into one mesh.
+      const frameQuads = [
+        [frameBounds[0], frameBounds[1], new THREE.Vector2(frameRight, bottom), new THREE.Vector2(frameLeft, bottom)],
+        [new THREE.Vector2(frameLeft, top), new THREE.Vector2(frameRight, top), frameBounds[2], frameBounds[3]],
+        [frameBounds[0], new THREE.Vector2(frameLeft, bottom), new THREE.Vector2(frameLeft, top), frameBounds[3]],
+        [new THREE.Vector2(right, bottom), frameBounds[1], frameBounds[2], new THREE.Vector2(right, top)]
       ];
-      if (!corners2D.every((point) => pointInRing2D(point.x, point.y, outer2D))) continue;
-      const corners3D = corners2D.map((point) =>
-        planeOrigin.clone().addScaledVector(basisU, point.x).addScaledVector(basisV, point.y)
-      );
-      pushLod2WindowQuad(corners3D, normal, positions, uvs);
+      for (const quad of frameQuads) {
+        pushLod2DetailQuad(quad, planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.052);
+      }
+      const mullionHalf = 0.025;
+      pushLod2DetailQuad([
+        new THREE.Vector2(centerU - mullionHalf, bottom),
+        new THREE.Vector2(centerU + mullionHalf, bottom),
+        new THREE.Vector2(centerU + mullionHalf, top),
+        new THREE.Vector2(centerU - mullionHalf, top)
+      ], planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.054);
+    }
+
+    // A narrow floor stringcourse gives large flat wall panels a restrained Art Deco rhythm.
+    if (floor > 0) {
+      const bandV = minV + floor * floorHeight - 0.055;
+      for (let u = minU + 0.12; u < maxU - 0.12; u += 2.4) {
+        const endU = Math.min(maxU - 0.12, u + 2.4);
+        const band = [
+          new THREE.Vector2(u, bandV - 0.035), new THREE.Vector2(endU, bandV - 0.035),
+          new THREE.Vector2(endU, bandV + 0.035), new THREE.Vector2(u, bandV + 0.035)
+        ];
+        if (band.every((point) => pointInRing2D(point.x, point.y, outer2D))) {
+          pushLod2DetailQuad(band, planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.047);
+        }
+      }
     }
   }
 }
-function appendLod2PolygonFace(rings, minElevation, color, shellPositions, shellUvs, shellColors, windowPositions, windowUvs) {
+function appendLod2PolygonFace(rings, minElevation, color,
+  shellPositions, shellUvs, shellColors,
+  roofPositions, roofUvs, roofColors,
+  windowPositions, windowUvs, trimPositions, trimUvs) {
   const outer3D = cleanLod2Ring(rings?.[0], minElevation);
   if (outer3D.length < 3) return 0;
   const hole3D = (rings || []).slice(1)
@@ -343,6 +390,13 @@ function appendLod2PolygonFace(rings, minElevation, color, shellPositions, shell
   const all3D = [...outer3D, ...hole3D.flat()];
   const all2D = [...outer2D, ...holes2D.flat()];
   if (!triangles.length) return 0;
+
+  // Horizontal/sloped roof faces use a separate CC0 concrete PBR material.
+  const isRoof = Math.abs(normal.y) >= 0.55;
+  const targetPositions = isRoof ? roofPositions : shellPositions;
+  const targetUvs = isRoof ? roofUvs : shellUvs;
+  const targetColors = isRoof ? roofColors : shellColors;
+  const uvScale = isRoof ? 0.22 : 0.32;
   for (const triangle of triangles) {
     let [a, b, c] = triangle;
     const testNormal = new THREE.Vector3().subVectors(all3D[b], all3D[a])
@@ -350,12 +404,17 @@ function appendLod2PolygonFace(rings, minElevation, color, shellPositions, shell
     if (testNormal.dot(normal) < 0) [b, c] = [c, b];
     for (const index of [a, b, c]) {
       const point = all3D[index], projected = all2D[index];
-      shellPositions.push(point.x, point.y, point.z);
-      shellUvs.push(projected.x * 0.32, projected.y * 0.32);
-      shellColors.push(color.r, color.g, color.b);
+      targetPositions.push(point.x, point.y, point.z);
+      targetUvs.push(projected.x * uvScale, projected.y * uvScale);
+      targetColors.push(color.r, color.g, color.b);
     }
   }
-  appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal, windowPositions, windowUvs);
+  if (!isRoof) {
+    appendLod2FacadeWindows(
+      outer2D, planeOrigin, basisU, basisV, normal,
+      windowPositions, windowUvs, trimPositions, trimUvs
+    );
+  }
   return triangles.length;
 }
 function createLod2Geometry(positions, uvs, colors = null) {
@@ -382,7 +441,9 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
   }
   onStatus("Loading county LiDAR / planimetric LOD2 roof and facade geometry…");
   const shellPositions = [], shellUvs = [], shellColors = [];
+  const roofPositions = [], roofUvs = [], roofColors = [];
   const windowPositions = [], windowUvs = [];
+  const trimPositions = [], trimUvs = [];
   const ids = new Set(), lod2Bounds = [];
   const palette = [0xd8cdbb, 0xc8d0cf, 0xd8c1ad, 0xc9c9c1, 0xb6c8ce];
   let loaded = 0, lidarCount = 0, planimetricCount = 0, triangleCount = 0;
@@ -414,7 +475,10 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
     for (const polygon of polygons) {
       if (!Array.isArray(polygon) || !polygon.length) continue;
       featureTriangles += appendLod2PolygonFace(
-        polygon, minElevation, color, shellPositions, shellUvs, shellColors, windowPositions, windowUvs
+        polygon, minElevation, color,
+        shellPositions, shellUvs, shellColors,
+        roofPositions, roofUvs, roofColors,
+        windowPositions, windowUvs, trimPositions, trimUvs
       );
     }
     if (!featureTriangles) continue;
@@ -434,8 +498,15 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
     if (source === "P") planimetricCount++;
   }
   if (!loaded || !shellPositions.length) throw new Error("No usable Z-enabled LOD2 building faces were converted");
+  const colliderGeometry = new THREE.BufferGeometry();
+  colliderGeometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute([...shellPositions, ...roofPositions], 3)
+  );
+  addStaticTrimesh(physics, colliderGeometry);
+  colliderGeometry.dispose();
+
   const geometry = createLod2Geometry(shellPositions, shellUvs, shellColors);
-  addStaticTrimesh(physics, geometry);
   const facade = loadPbr("facade", 1, 1);
   const shellMaterial = new THREE.MeshStandardMaterial({
     map: facade.color, normalMap: facade.normal, roughnessMap: facade.roughness,
@@ -444,6 +515,19 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
   const mesh = new THREE.Mesh(geometry, shellMaterial);
   mesh.name = "Miami-Dade LOD2 LiDAR / planimetric MultiPatch buildings";
   mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+
+  if (roofPositions.length) {
+    const roofGeometry = createLod2Geometry(roofPositions, roofUvs, roofColors);
+    const roofMaps = loadPbr("concrete", 1, 1);
+    const roofMaterial = new THREE.MeshStandardMaterial({
+      map: roofMaps.color, normalMap: roofMaps.normal, roughnessMap: roofMaps.roughness,
+      color: 0xc9c0b0, vertexColors: true, roughness: 0.9, metalness: 0.015,
+      side: THREE.DoubleSide
+    });
+    const roofMesh = new THREE.Mesh(roofGeometry, roofMaterial);
+    roofMesh.name = "Miami-Dade LOD2 roof planes with separate concrete PBR";
+    roofMesh.castShadow = true; roofMesh.receiveShadow = true; scene.add(roofMesh);
+  }
   if (windowPositions.length) {
     const windowGeometry = new THREE.BufferGeometry();
     windowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(windowPositions, 3));
@@ -457,8 +541,19 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
     windows.name = "Batched LOD2 facade glazing";
     windows.castShadow = false; windows.receiveShadow = false; scene.add(windows);
   }
+  if (trimPositions.length) {
+    const trimGeometry = createLod2Geometry(trimPositions, trimUvs);
+    const trimMaterial = new THREE.MeshStandardMaterial({
+      color: 0xb9a17f, metalness: 0.34, roughness: 0.52,
+      side: THREE.DoubleSide
+    });
+    const trims = new THREE.Mesh(trimGeometry, trimMaterial);
+    trims.name = "Batched Art Deco window frames, mullions and floor stringcourses";
+    trims.castShadow = false; trims.receiveShadow = true; scene.add(trims);
+  }
   console.info("[Miami LOD2] " + loaded + " buildings / " + triangleCount +
-    " triangles (" + lidarCount + " LiDAR, " + planimetricCount + " planimetric)");
+    " triangles (" + lidarCount + " LiDAR, " + planimetricCount +
+    " planimetric; separate roofs + framed glazing)");
   return { count: loaded, ids, bounds: lod2Bounds, lidarCount, planimetricCount, triangleCount };
 }
 
@@ -600,8 +695,10 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
   // every footprint's concavities with oversized axis-aligned boxes.
   addStaticTrimesh(physics, merged);
 
+  const facadeMaps = loadPbr("facade", 1, 1);
   const material = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.78, metalness: 0.025
+    map: facadeMaps.color, normalMap: facadeMaps.normal, roughnessMap: facadeMaps.roughness,
+    vertexColors: true, roughness: 0.82, metalness: 0.02
   });
   const buildings = new THREE.Mesh(merged, material);
   buildings.castShadow = true;
