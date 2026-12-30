@@ -61,6 +61,7 @@ function addNeon(scene, x, y, z, label) {
     }));
   sign.position.z = 0.095; group.add(sign);
   group.position.set(x, y, z); scene.add(group);
+  return group;
 }
 
 function normalizeModel(root, targetHeight) {
@@ -124,8 +125,8 @@ function addStreetFurniture(scene, lamps, metalMaterial) {
     placements.push({ x: x + 16, z: 12.1, yaw: Math.PI });
   }
   addInstancedStreetLampBatch(scene, placements, lamps, metalMaterial);
-  addNeon(scene, -30, 10.4, -22.5, "OCEAN");
-  addNeon(scene, 31, 11.4, 22.5, "MOTEL");
+  lamps.push(addNeon(scene, -30, 10.4, -22.5, "OCEAN"));
+  lamps.push(addNeon(scene, 31, 11.4, 22.5, "MOTEL"));
 
   const bollardCount = 84;
   const bollards = new THREE.InstancedMesh(
