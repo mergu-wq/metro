@@ -2072,10 +2072,14 @@ const ATLANTIC_WATER_FRAGMENT_SHADER = `
 
 function addBeachDistrict(scene, deckMaterial, sandMaterial) {
   addLummusPark(scene);
-  const boardwalk = new THREE.Mesh(new THREE.PlaneGeometry(7, 650), deckMaterial);
+  const boardwalkGeometry = new THREE.PlaneGeometry(7, 650);
+  boardwalkGeometry.setAttribute("uv2", boardwalkGeometry.attributes.uv.clone());
+  const boardwalk = new THREE.Mesh(boardwalkGeometry, deckMaterial);
   boardwalk.rotation.x = -Math.PI / 2;
   boardwalk.position.set(31, 0.026, 0); boardwalk.receiveShadow = true; scene.add(boardwalk);
-  const sand = new THREE.Mesh(new THREE.PlaneGeometry(74, 650), sandMaterial);
+  const sandGeometry = new THREE.PlaneGeometry(74, 650);
+  sandGeometry.setAttribute("uv2", sandGeometry.attributes.uv.clone());
+  const sand = new THREE.Mesh(sandGeometry, sandMaterial);
   sand.rotation.x = -Math.PI / 2;
   sand.position.set(66, -0.105, 0); sand.receiveShadow = true; scene.add(sand);
 
