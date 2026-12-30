@@ -23,8 +23,10 @@ const valid = collection.features.filter((feature) => {
 if (valid.length < 4) {
   throw new Error("Expanded South Beach query returned fewer than four valid street centerlines.");
 }
+const isOsmFallback = collection.metadata?.fallbackSource === "OpenStreetMap";
 const names = new Set(valid.map((feature) => String(
-  feature.properties?.SNAME || feature.properties?.ST_NAME || ""
+  feature.properties?.SNAME || feature.properties?.ST_NAME || feature.properties?.name || ""
 ).trim()).filter(Boolean));
-console.log("[street validation] " + valid.length + " valid county centerlines / " + names.size + " named roads.");
+console.log("[street validation] " + valid.length + " valid " +
+  (isOsmFallback ? "OpenStreetMap fallback roads" : "county centerlines") + " / " + names.size + " named roads.");
 console.log("[street validation] source: " + collection.metadata?.sourceLayer);
