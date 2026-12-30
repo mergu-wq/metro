@@ -1130,6 +1130,7 @@ function addBeachDistrict(scene, concreteMaterial) {
 
   const waterGeometry = new THREE.PlaneGeometry(540, 410, 70, 52);
   const waterPositions = waterGeometry.attributes.position.array.slice();
+  let lastWaveUpdate = -1;
   const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({
     color: 0x164455, roughness: 0.2, metalness: 0.035,
     clearcoat: 0.95, clearcoatRoughness: 0.12,
@@ -1142,6 +1143,8 @@ function addBeachDistrict(scene, concreteMaterial) {
   addBeachFurniture(scene);
   return {
     update(elapsed) {
+      if (elapsed - lastWaveUpdate < 1 / 24) return;
+      lastWaveUpdate = elapsed;
       const position = waterGeometry.attributes.position;
       const source = waterPositions;
       for (let index = 0; index < position.count; index++) {
@@ -1294,7 +1297,7 @@ export async function createWorld(scene, physics, onStatus) {
   const traffic = [];
   if (vehicleMesh) for (let i = 0; i < 2; i++) {
     const car = vehicleMesh.clone(true);
-    car.position.set(-75 + i * 82, 0, i === 0 ? -5.2 : 5.2);
+    car.position.set(-75 + i * 82, 0, i === 0 ? -2.35 : 2.35);
     car.rotation.y = i === 0 ? 0 : Math.PI;
     scene.add(car);
     traffic.push({ mesh: car, x: car.position.x, z: car.position.z, dir: i === 0 ? 1 : -1, phase: i * 0.45 });
