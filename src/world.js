@@ -6,8 +6,8 @@ import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGro
 
 const loader = new GLTFLoader();
 const textureLoader = new THREE.TextureLoader();
-const asset = (name) => "/assets/models/" + name;
-const materialAsset = (name) => "/assets/materials/" + name + ".jpg";
+const asset = (name) => new URL("../assets/models/" + name, import.meta.url).href;
+const materialAsset = (name) => new URL("../assets/materials/" + name + ".jpg", import.meta.url).href;
 function loadGLB(name) {
   return new Promise((resolve, reject) => loader.load(asset(name), (gltf) => resolve(gltf), undefined, reject));
 }
@@ -433,7 +433,7 @@ function createLod2Geometry(positions, uvs, colors = null) {
   return geometry;
 }
 async function addMiamiLod2Buildings(scene, physics, onStatus) {
-  const response = await fetch("/assets/geo/south-beach-lod2-buildings.geojson", { cache: "force-cache" });
+  const response = await fetch(new URL("../assets/geo/south-beach-lod2-buildings.geojson", import.meta.url), { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade LOD2 MultiPatch data unavailable (" + response.status + ")");
   const collection = await response.json();
   if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
@@ -610,7 +610,7 @@ function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positi
 }
 
 async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniqueIds = new Set(), lod2Bounds = []) {
-  const response = await fetch("/assets/geo/south-beach-building-footprints.geojson", { cache: "force-cache" });
+  const response = await fetch(new URL("../assets/geo/south-beach-building-footprints.geojson", import.meta.url), { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade footprint data unavailable (" + response.status + ")");
   const collection = await response.json();
   if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
