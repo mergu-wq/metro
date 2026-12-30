@@ -546,6 +546,26 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
       new THREE.Vector2(window.right, window.top), new THREE.Vector2(window.left, window.top)
     ], planeOrigin, basisU, basisV, normal, positions, uvs, 0.036);
 
+    // Stable per-building window occupancy gives the night skyline depth without lighting every pane.
+    const lightHash = (Math.imul((detailContext?.seed || 0) ^ (window.floor * 73856093) ^ (window.bay * 19349663), 2654435761) >>> 0) % 17;
+    if (lightHash < 2 && detailContext?.litWindowPositions) {
+      const insetX = Math.min(0.105, (window.right - window.left) * 0.12);
+      const insetY = Math.min(0.11, (window.top - window.bottom) * 0.1);
+      const litQuad = [
+        new THREE.Vector2(window.left + insetX, window.bottom + insetY),
+        new THREE.Vector2(window.right - insetX, window.bottom + insetY),
+        new THREE.Vector2(window.right - insetX, window.top - insetY),
+        new THREE.Vector2(window.left + insetX, window.top - insetY)
+      ];
+      const before = detailContext.litWindowPositions.length;
+      pushLod2DetailQuad(litQuad, planeOrigin, basisU, basisV, normal,
+        detailContext.litWindowPositions, detailContext.litWindowUvs, 0.069);
+      const glow = new THREE.Color(lightHash === 0 ? 0xffd49e : 0xffedc8);
+      for (let vertex = 0; vertex < (detailContext.litWindowPositions.length - before) / 3; vertex++) {
+        detailContext.litWindowColors.push(glow.r, glow.g, glow.b);
+      }
+    }
+
     const frameQuads = [
       [frameBounds[0], frameBounds[1], new THREE.Vector2(window.frameRight, window.bottom), new THREE.Vector2(window.frameLeft, window.bottom)],
       [new THREE.Vector2(window.frameLeft, window.top), new THREE.Vector2(window.frameRight, window.top), frameBounds[2], frameBounds[3]],
@@ -888,6 +908,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     const detailContext = {
       style, seed, design,
       windowPositions: [], windowUvs: [],
+      litWindowPositions: [], litWindowUvs: [], litWindowColors: [],
       trimPositions: [], trimUvs: [],
       awningPositions: [], awningUvs: [],
       balconyPositions: [], balconyUvs: [],
@@ -921,7 +942,9 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     if (!detailChunks.has(chunkKey)) {
       detailChunks.set(chunkKey, {
         centerX: 0, centerZ: 0, buildingCount: 0,
-        windowPositions: [], windowUvs: [], trimPositions: [], trimUvs: [],
+        windowPositions: [], windowUvs: [],
+        litWindowPositions: [], litWindowUvs: [], litWindowColors: [],
+        trimPositions: [], trimUvs: [],
         awningPositions: [], awningUvs: [], balconyPositions: [], balconyUvs: [],
         architecturalPositions: [], architecturalUvs: [],
         specialGroup: new THREE.Group()
@@ -932,7 +955,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     chunk.centerZ += centerZ;
     chunk.buildingCount++;
     for (const key of [
-      "windowPositions", "windowUvs", "trimPositions", "trimUvs",
+      "windowPositions", "windowUvs", "litWindowPositions", "litWindowUvs", "litWindowColors", "trimPositions", "trimUvs",
       "awningPositions", "awningUvs", "balconyPositions", "balconyUvs",
       "architecturalPositions", "architecturalUvs"
     ]) appendNumeric(chunk[key], detailContext[key]);
@@ -963,17 +986,35 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   if (!loaded || !shellPositions.length) throw new Error("No usable Z-enabled LOD2 building faces were converted");
   const rooftopCount = addRooftopEquipment(scene, rooftopPlacements);
   const detailLodChunks = [];
+  const litWindowMeshes = [];
   const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x6b8d99, metalness: 0.025, roughness: 0.12,
-    clearcoat: 0.96, clearcoatRoughness: 0.085, ior: 1.48,
-    emissive: 0x071821, emissiveIntensity: 0.11, side: THREE.DoubleSide
+    color: 0x718c9a, metalness: 0.025, roughness: 0.145,
+    clearcoat: 1.0, clearcoatRoughness: 0.075, ior: 1.48,
+    reflectivity: 0.92, envMapIntensity: 1.72,
+    emissive: 0x04101a, emissiveIntensity: 0.035,
+    side: THREE.DoubleSide
   });
-  const trimMaterial = new THREE.MeshStandardMaterial({
-    color: 0xb9a17f, metalness: 0.34, roughness: 0.52, side: THREE.DoubleSide
+  enhancePhotorealMaterial(glassMaterial, { kind: "glass", environmentIntensity: 1.72 });
+  const trimMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xb9a17f, metalness: 0.76, roughness: 0.34,
+    clearcoat: 0.48, clearcoatRoughness: 0.24, side: THREE.DoubleSide, envMapIntensity: 1.24
   });
-  const detailMaterial = new THREE.MeshStandardMaterial({
-    color: 0xd0c2a7, metalness: 0.28, roughness: 0.58, side: THREE.DoubleSide
+  enhancePhotorealMaterial(trimMaterial, { kind: "metal", environmentIntensity: 1.24 });
+  const awningMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xc9bda8, metalness: 0.025, roughness: 0.78,
+    clearcoat: 0.12, clearcoatRoughness: 0.68, side: THREE.DoubleSide
   });
+  enhancePhotorealMaterial(awningMaterial, { kind: "facade", environmentIntensity: 0.78 });
+  const balconyMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x46565b, metalness: 0.82, roughness: 0.32,
+    clearcoat: 0.48, clearcoatRoughness: 0.2, side: THREE.DoubleSide, envMapIntensity: 1.32
+  });
+  enhancePhotorealMaterial(balconyMaterial, { kind: "metal", environmentIntensity: 1.32 });
+  const detailMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xd0c2a7, metalness: 0.035, roughness: 0.82,
+    clearcoat: 0.12, clearcoatRoughness: 0.68, side: THREE.DoubleSide
+  });
+  enhancePhotorealMaterial(detailMaterial, { kind: "facade", environmentIntensity: 0.78 });
   for (const [key, chunk] of detailChunks) {
     chunk.centerX /= Math.max(1, chunk.buildingCount);
     chunk.centerZ /= Math.max(1, chunk.buildingCount);
@@ -993,16 +1034,25 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
       base.add(windows);
     }
     addBatchedArchitectureMesh(base, chunk.trimPositions, chunk.trimUvs,
-      "Chunk-batched warm metal window frames, mullions and floor friezes", trimMaterial);
-    const finePositions = [], fineUvs = [];
-    appendNumeric(finePositions, chunk.awningPositions);
-    appendNumeric(fineUvs, chunk.awningUvs);
-    appendNumeric(finePositions, chunk.balconyPositions);
-    appendNumeric(fineUvs, chunk.balconyUvs);
-    appendNumeric(finePositions, chunk.architecturalPositions);
-    appendNumeric(fineUvs, chunk.architecturalUvs);
-    addBatchedArchitectureMesh(fine, finePositions, fineUvs,
-      "Chunk-batched projecting eyebrows, balconies, vertical piers and stepped crowns", detailMaterial);
+      "Chunk-batched reflective champagne-metal window frames and mullions", trimMaterial);
+    addBatchedArchitectureMesh(fine, chunk.awningPositions, chunk.awningUvs,
+      "Chunk-batched concrete sunshade eyebrows and entrance surrounds", awningMaterial);
+    addBatchedArchitectureMesh(fine, chunk.balconyPositions, chunk.balconyUvs,
+      "Chunk-batched dark anodized balcony rails and metalwork", balconyMaterial);
+    addBatchedArchitectureMesh(fine, chunk.architecturalPositions, chunk.architecturalUvs,
+      "Chunk-batched limestone piers, podium bands and stepped Deco crowns", detailMaterial);
+    if (chunk.litWindowPositions.length) {
+      const glowGeometry = createLod2Geometry(chunk.litWindowPositions, chunk.litWindowUvs, chunk.litWindowColors);
+      const glowMaterial = new THREE.MeshBasicMaterial({
+        color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.74,
+        toneMapped: false, depthWrite: false, side: THREE.DoubleSide
+      });
+      const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+      glow.name = "Batched warm interior light visible through selected hotel windows";
+      glow.renderOrder = 2;
+      base.add(glow);
+      litWindowMeshes.push(glow);
+    }
     fine.add(chunk.specialGroup);
     root.add(base, fine);
     root.userData.detailLodCenter = { x: chunk.centerX, z: chunk.centerZ };
@@ -1051,6 +1101,9 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     count: loaded, ids, bounds: lod2Bounds, lidarCount, planimetricCount,
     triangleCount, osmMatched, hotelMatched, historicMatched, rooftopCount,
     detailLodChunks,
+    setDayEnvironment(isDay) {
+      litWindowMeshes.forEach((mesh) => { mesh.visible = !isDay; });
+    },
     updateDetailLod(position, force = false) {
       updateFacadeDetailLods(detailLodChunks, position, force);
     }
