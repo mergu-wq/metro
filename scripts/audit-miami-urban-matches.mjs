@@ -1,8 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MIAMI_MAP_ORIGIN } from "./lib/miami-extent.mjs";
 
 const geoDir = path.join(process.cwd(), "assets", "geo");
-const origin = { longitude: -80.13053, latitude: 25.78050 };
+const origin = MIAMI_MAP_ORIGIN;
 const radians = Math.PI / 180;
 const radius = 6378137;
 const originX = radius * origin.longitude * radians;
