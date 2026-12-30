@@ -4,8 +4,6 @@
   "buildCommand": "npm run build",
   "outputDirectory": ".",
   "git": {
-    "deploymentEnabled": {
-      "work/**": false
-    }
+    "deploymentEnabled": false
   }
 }
