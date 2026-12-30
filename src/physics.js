@@ -13,9 +13,9 @@ export async function createPhysics() {
   return physicsWorld;
 }
 
-export function addGround(world, width, depth, y = 0) {
+export function addGround(world, width, depth, y = 0, centerX = 0, centerZ = 0) {
   const collider = RAPIER.ColliderDesc.cuboid(width / 2, 0.25, depth / 2)
-    .setTranslation(0, y - 0.25, 0)
+    .setTranslation(centerX, y - 0.25, centerZ)
     .setFriction(1.0);
   return world.createCollider(collider);
 }
