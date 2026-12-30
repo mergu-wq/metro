@@ -1,9 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MIAMI_QUERY_EXTENT, MIAMI_GEOGRAPHIC_BOUNDS } from "./lib/miami-extent.mjs";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-osm-urban.geojson");
-const bbox = { south: 25.77845, west: -80.13385, north: 25.78255, east: -80.12715 };
+const bbox = { south: MIAMI_GEOGRAPHIC_BOUNDS.south, west: MIAMI_GEOGRAPHIC_BOUNDS.west,
+  north: MIAMI_GEOGRAPHIC_BOUNDS.north, east: MIAMI_GEOGRAPHIC_BOUNDS.east };
 const box = [bbox.south, bbox.west, bbox.north, bbox.east].join(",");
 const query = `[out:json][timeout:55];
 (
@@ -90,6 +92,7 @@ const collection = {
     license: "Open Database License (ODbL)",
     coordinateReference: "WGS84",
     bounds: bbox,
+    queryExtent: MIAMI_QUERY_EXTENT,
     queriedAt: new Date().toISOString(),
     note: "OSM tags supplement county LOD2 geometry with mapped building names, uses, levels, heights, storefronts and historic labels. Geometry coverage varies by feature."
   },
