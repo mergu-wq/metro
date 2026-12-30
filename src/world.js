@@ -2096,10 +2096,11 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
     color: 0x405c65
   });
   waterReflector.rotation.x = -Math.PI / 2;
-  waterReflector.position.set(370, -0.172, 0);
-  waterReflector.material.transparent = true;
-  waterReflector.material.opacity = 0;
+  waterReflector.position.set(370, -0.56, 0);
+  // Render the capture first as a depth-write-free underlay; the displaced ocean surface covers it.
+  waterReflector.material.transparent = false;
   waterReflector.material.depthWrite = false;
+  waterReflector.renderOrder = -1;
   waterReflector.name = "Atlantic planar scene reflection capture";
   scene.add(waterReflector);
 
