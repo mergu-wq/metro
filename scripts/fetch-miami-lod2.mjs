@@ -28,7 +28,7 @@ async function fetchPage(offset) {
     geometryType: "esriGeometryEnvelope", spatialRel: "esriSpatialRelIntersects",
     inSR: "102100", outSR: "4326",
     outFields: "OBJECTID,UNIQUEID,SOURCE,TYPE,YEARUPDATE,HEIGHT,Indudate_Year",
-    returnGeometry: "true", returnZ: "true", returnM: "false",
+    returnGeometry: "true", returnZ: "true", returnM: "false", multipatchOption: "stripMaterials",
     orderByFields: "OBJECTID ASC", resultOffset: String(offset),
     resultRecordCount: String(pageSize), f: "geojson"
   });
@@ -51,8 +51,21 @@ try {
     const page = await fetchPage(offset);
     if (page.features.length) {
       rawFeatures.push(...page.features);
+      const firstGeometry = page.features[0]?.geometry;
+      let sampleCoordinate = null;
+      const findSample = (value) => {
+        if (!Array.isArray(value) || sampleCoordinate) return;
+        if (value.length >= 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+          sampleCoordinate = value.slice(0, 4);
+          return;
+        }
+        for (const child of value) findSample(child);
+      };
+      findSample(firstGeometry?.coordinates);
       console.log("[Miami LOD2] page " + offset + ": " + page.features.length +
-        " features; first geometry=" + (page.features[0]?.geometry?.type || "none"));
+        " features; geometry=" + (firstGeometry?.type || "none") +
+        "; sample coordinate=" + JSON.stringify(sampleCoordinate) +
+        "; feature attributes=" + JSON.stringify(page.features[0]?.properties || page.features[0]?.attributes || {}));
     }
     exceeded = Boolean(page.properties?.exceededTransferLimit || page.exceededTransferLimit);
     lastPageCount = page.features.length; offset += lastPageCount; pageCount++;
