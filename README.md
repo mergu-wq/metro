@@ -131,6 +131,12 @@ The expanded beach presentation extends the Lummus Park lawn, boardwalk, sand co
 **Scope remains explicit:** the primary building shells are real county 2015 LOD2 geometry, not fully textured photogrammetric hotel scans. Facade ornament is procedural, driven by public map metadata and stable source IDs. The wider query may return more buildings and street context, but feature counts depend on upstream service coverage at build time. Full district streaming and photographed Miami facades remain future work.
 
 
+## Surveyed road-edge integration — v0.10.0
+
+The shared South Beach GIS window now also queries Miami-Dade County's 2022-orthophoto Edge of Pavement linework. The build validates the WGS84 GeoJSON and retains source metadata and attribution. At runtime, a spatial grid matches direction-aligned pavement edges to county street centreline vertices; measured left and right widths drive a variable-width asphalt ribbon and side-specific sidewalk offsets when enough edge samples are available. Missing edge coverage continues to use the previous conservative width fallback rather than inventing a road boundary.
+
+This remains a planimetric road-edge source, not a vertical curb survey. Sidewalk surface widths and curb heights are not provided by the linework.
+
 ## Build reliability — v0.9.1
 
 The public Miami-Dade street centerline and OpenStreetMap Overpass fetchers now retry short-lived connection failures and transient HTTP responses with bounded exponential backoff. Permanent HTTP errors are not hidden; county street data must still pass the minimum centerline validation before a Pages artifact can be built. This prevents a brief remote-service interruption from immediately invalidating an otherwise verified GIS build.
