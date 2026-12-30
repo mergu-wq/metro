@@ -226,9 +226,26 @@ export function createWetPuddle(scene) {
     });
     reflector.rotation.x = -Math.PI / 2;
     reflector.position.set(spec.x, 0.021 + index * 0.001, spec.z);
+    reflector.material.fragmentShader = `
+      uniform vec3 color;
+      uniform sampler2D tDiffuse;
+      uniform float uOpacity;
+      varying vec4 vUv;
+      #include <logdepthbuf_pars_fragment>
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec3 reflection = texture2DProj(tDiffuse, vUv).rgb;
+        vec3 puddleColor = mix(color, reflection, 0.88);
+        gl_FragColor = vec4(puddleColor, uOpacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `;
+    reflector.material.uniforms.uOpacity = { value: spec.opacity };
     reflector.material.transparent = true;
     reflector.material.opacity = spec.opacity;
     reflector.material.depthWrite = false;
+    reflector.material.needsUpdate = true;
     reflector.visible = false;
     reflector.name = "Rain-only planar road puddle reflection " + (index + 1);
     scene.add(reflector);
@@ -240,8 +257,9 @@ export function createWetPuddle(scene) {
     setWetness(enabled, amount = 1) {
       reflectors.forEach((reflector, index) => {
         const opacity = specs[index].opacity * THREE.MathUtils.clamp(amount, 0, 1);
-        reflector.visible = Boolean(enabled);
-        reflector.material.opacity = enabled ? opacity : 0;
+        reflector.visible = Boolean(enabled) && opacity > 0.01;
+        reflector.material.opacity = opacity;
+        reflector.material.uniforms.uOpacity.value = opacity;
       });
     }
   };
