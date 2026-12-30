@@ -161,7 +161,8 @@ try {
         const decoded = decodeBinaryPatches(raw.geometry.binaryPatches);
         console.log("[Miami LOD2 binary] id=" + (raw.attributes?.OBJECTID ?? "n/a") +
           "; decode=" + decoded.decoder + "; offset=" + decoded.offset +
-          "; bytes=" + decoded.bytes.length + "; prefix=" + decoded.bytes.subarray(0, 48).toString("hex"));
+          "; bytes=" + decoded.bytes.length + "; prefix=" + decoded.bytes.subarray(0, 160).toString("hex") +
+          "; shapeTypeOffsets=" + JSON.stringify((() => { const found=[]; for(let i=0;i+4<=decoded.bytes.length;i++) if(decoded.bytes.readInt32LE(i)===31) found.push(i); return found.slice(0,24); })()));
       } else {
         console.log("[Miami LOD2 binary] geometry has no binaryPatches key: " + JSON.stringify(Object.keys(raw.geometry || {})));
       }
