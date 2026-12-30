@@ -1901,29 +1901,72 @@ function addLummusPark(scene) {
 }
 
 function addBeachFurniture(scene) {
+  const umbrellaCount = 24;
+  const chairCount = umbrellaCount * 2;
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0xe7ddc8, roughness: 0.8 });
   const chairMaterial = new THREE.MeshStandardMaterial({ color: 0xd8dfd8, roughness: 0.74 });
   const umbrellaColors = [0xe8d1ae, 0x327b7a, 0xc96e5e, 0xf0e8d5];
-  for (let index = 0; index < 24; index++) {
+  const poles = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.035, 0.045, 2.05, 8, 2), poleMaterial, umbrellaCount
+  );
+  const canopyMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.76, side: THREE.DoubleSide
+  });
+  const canopies = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(1.65, 0.48, 12, 2), canopyMaterial, umbrellaCount
+  );
+  const beds = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.72, 0.1, 1.72), chairMaterial, chairCount
+  );
+  const backs = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.72, 0.08, 0.8), chairMaterial, chairCount
+  );
+  const dummy = new THREE.Object3D();
+  const base = new THREE.Vector3();
+  const rotateOffset = (localX, localZ, yaw) =>
+    new THREE.Vector3(localX, 0, localZ).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+
+  for (let index = 0; index < umbrellaCount; index++) {
     const x = 47 + (index % 4) * 10.2 + (index % 2) * 1.5;
     const z = -255 + Math.floor(index / 4) * 102 + (index % 3) * 8;
-    const group = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.05, 7), poleMaterial);
-    pole.position.y = 1.03; group.add(pole);
-    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.65, 0.48, 10), new THREE.MeshStandardMaterial({
-      color: umbrellaColors[index % umbrellaColors.length], roughness: 0.76, side: THREE.DoubleSide
-    }));
-    canopy.position.y = 2.02; group.add(canopy);
+    const yaw = (index % 3) * 0.18;
+    base.set(x, 0, z);
+
+    dummy.position.copy(base).add(new THREE.Vector3(0, 1.03, 0));
+    dummy.rotation.set(0, yaw, 0); dummy.updateMatrix();
+    poles.setMatrixAt(index, dummy.matrix);
+
+    dummy.position.copy(base).add(new THREE.Vector3(0, 2.02, 0));
+    dummy.rotation.set(0, yaw, 0); dummy.updateMatrix();
+    canopies.setMatrixAt(index, dummy.matrix);
+    canopies.setColorAt(index, new THREE.Color(umbrellaColors[index % umbrellaColors.length]));
+
     for (let chair = 0; chair < 2; chair++) {
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 1.72), chairMaterial);
-      bed.position.set((chair - 0.5) * 1.85, 0.25, 1.52); bed.rotation.x = -0.08;
-      bed.castShadow = true; group.add(bed);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.8), chairMaterial);
-      back.position.set((chair - 0.5) * 1.85, 0.55, 2.1); back.rotation.x = -0.36;
-      group.add(back);
+      const slot = index * 2 + chair;
+      const side = (chair - 0.5) * 1.85;
+      const bedOffset = rotateOffset(side, 1.52, yaw);
+      dummy.position.set(x + bedOffset.x, 0.25, z + bedOffset.z);
+      dummy.rotation.set(-0.08, yaw, 0); dummy.updateMatrix();
+      beds.setMatrixAt(slot, dummy.matrix);
+
+      const backOffset = rotateOffset(side, 2.1, yaw);
+      dummy.position.set(x + backOffset.x, 0.55, z + backOffset.z);
+      dummy.rotation.set(-0.36, yaw, 0); dummy.updateMatrix();
+      backs.setMatrixAt(slot, dummy.matrix);
     }
-    group.position.set(x, 0, z); group.rotation.y = (index % 3) * 0.18; scene.add(group);
   }
+  for (const mesh of [poles, canopies, beds, backs]) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+  poles.name = "Instanced Miami Beach umbrella poles";
+  canopies.name = "Instanced color-varied beach umbrellas";
+  beds.name = "Instanced beach lounger cushions";
+  backs.name = "Instanced beach lounger backs";
+
   addBeachTower(scene, 79, -285, 3);
   addBeachTower(scene, 79, -95, 4);
   addBeachTower(scene, 79, 95, 5);
