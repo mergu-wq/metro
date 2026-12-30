@@ -1391,6 +1391,9 @@ function addInstancedStreetLampBatch(scene, placements, lampGroups, metalMateria
   const group = new THREE.Group();
   group.name = "Instanced South Beach street-light hardware";
   const build = (geometry, material, transform, name, castShadow = true) => {
+    if (geometry.attributes.uv && !geometry.attributes.uv2) {
+      geometry.setAttribute("uv2", geometry.attributes.uv.clone());
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
     mesh.name = name;
     mesh.castShadow = castShadow;
