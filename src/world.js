@@ -732,19 +732,72 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
 }
 
 function addEvidence(scene, specs) {
+  const materials = {
+    plinth: new THREE.MeshStandardMaterial({ color: 0x101c20, metalness: 0.58, roughness: 0.4 }),
+    paper: new THREE.MeshStandardMaterial({ color: 0xe3d7bd, roughness: 0.86 }),
+    ink: new THREE.MeshStandardMaterial({ color: 0x263943, roughness: 0.74 }),
+    black: new THREE.MeshStandardMaterial({ color: 0x172126, metalness: 0.5, roughness: 0.42 }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xb99a62, metalness: 0.72, roughness: 0.3 }),
+    red: new THREE.MeshStandardMaterial({ color: 0x8f2826, emissive: 0x4b0907, emissiveIntensity: 0.18, roughness: 0.52 }),
+    teal: new THREE.MeshStandardMaterial({ color: 0x426d70, metalness: 0.22, roughness: 0.5 })
+  };
+
   return specs.map((spec, index) => {
     const group = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.08, 20),
-      new THREE.MeshStandardMaterial({ color: 0x101c20, metalness: 0.58, roughness: 0.4 }));
-    base.position.y = 0.04; group.add(base);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.025, 8, 32),
-      new THREE.MeshBasicMaterial({ color: index === 0 ? 0xe9bd77 : 0x6ad7d0, toneMapped: false }));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.08, 20), materials.plinth);
+    base.position.y = 0.04; base.castShadow = true; group.add(base);
+
+    const ringMaterial = new THREE.MeshBasicMaterial({
+      color: index === 0 ? 0xe9bd77 : 0x6ad7d0,
+      transparent: true, opacity: 0.88, toneMapped: false
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.022, 8, 32), ringMaterial);
     ring.rotation.x = Math.PI / 2; ring.position.y = 0.2; group.add(ring);
-    const glyph = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0),
-      new THREE.MeshStandardMaterial({ color: 0xe8c58f, emissive: 0x5b2f0b, emissiveIntensity: 0.5, metalness: 0.6 }));
-    glyph.position.y = 0.5; group.add(glyph);
+
+    const display = new THREE.Group();
+    const part = (geometry, material, x, y, z) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true;
+      display.add(mesh);
+      return mesh;
+    };
+
+    if (spec.kind === "photograph") {
+      part(new THREE.BoxGeometry(0.62, 0.035, 0.43), materials.paper, 0, 0.25, 0);
+      part(new THREE.BoxGeometry(0.47, 0.009, 0.27), materials.teal, 0, 0.272, -0.018);
+      part(new THREE.BoxGeometry(0.47, 0.009, 0.035), materials.ink, 0, 0.272, 0.145);
+      part(new THREE.BoxGeometry(0.16, 0.009, 0.035), materials.gold, -0.13, 0.272, -0.17);
+    } else if (spec.kind === "memory-card") {
+      part(new THREE.BoxGeometry(0.29, 0.045, 0.2), materials.black, 0, 0.25, 0);
+      for (let pin = 0; pin < 5; pin++) {
+        part(new THREE.BoxGeometry(0.035, 0.008, 0.045), materials.gold, -0.09 + pin * 0.045, 0.276, -0.073);
+      }
+      part(new THREE.BoxGeometry(0.09, 0.008, 0.035), materials.teal, 0, 0.276, 0.04);
+    } else if (spec.kind === "keycard") {
+      part(new THREE.BoxGeometry(0.34, 0.035, 0.52), materials.paper, 0, 0.25, 0);
+      part(new THREE.BoxGeometry(0.29, 0.008, 0.08), materials.red, 0, 0.272, -0.16);
+      part(new THREE.BoxGeometry(0.19, 0.008, 0.025), materials.gold, 0, 0.272, 0.13);
+    } else if (spec.kind === "ledger") {
+      part(new THREE.BoxGeometry(0.63, 0.12, 0.43), materials.red, 0, 0.27, 0);
+      part(new THREE.BoxGeometry(0.55, 0.075, 0.38), materials.paper, 0, 0.337, 0);
+      part(new THREE.BoxGeometry(0.06, 0.13, 0.44), materials.gold, -0.29, 0.27, 0);
+      for (let line = 0; line < 3; line++) {
+        part(new THREE.BoxGeometry(0.31, 0.008, 0.012), materials.ink, 0.045, 0.377, -0.08 + line * 0.075);
+      }
+    } else {
+      part(new THREE.BoxGeometry(0.52, 0.095, 0.24), materials.black, 0, 0.27, 0);
+      part(new THREE.BoxGeometry(0.34, 0.009, 0.1), materials.teal, -0.045, 0.322, 0);
+      part(new THREE.CylinderGeometry(0.035, 0.035, 0.018, 12), materials.red, 0.19, 0.33, -0.02);
+      part(new THREE.BoxGeometry(0.18, 0.008, 0.012), materials.gold, -0.04, 0.33, 0.08);
+    }
+    display.rotation.y = spec.yaw || 0;
+    group.add(display);
+
+    const glyph = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xe8c58f, emissive: 0x5b2f0b, emissiveIntensity: 0.38, metalness: 0.48 }));
+    glyph.position.y = 0.78; group.add(glyph);
     group.position.set(spec.x, 0, spec.z); scene.add(group);
-    return { group, spec, index, collected: false };
+    return { group, spec, index, collected: false, ring, glyph, display };
   });
 }
 
@@ -879,19 +932,29 @@ export async function createWorld(scene, physics, onStatus) {
     traffic.push({ mesh: car, x: car.position.x, z: car.position.z, dir: i === 0 ? 1 : -1, phase: i * 0.45 });
   }
   const interactables = addEvidence(scene, [
-    { x: 14, z: 6.8, title: "Saltwater Photograph", description: "Sahilde ıslanmış bir fotoğraf. Köşesinde Solana Hotel mührü var." },
-    { x: 43, z: -6.8, title: "Recovered Camera Card", description: "Kırılmış güvenlik kamerasının kartı. Son kayıtta beyaz bir sedan görünüyor." },
-    { x: 83, z: 6.8, title: "The Room Key", description: "Anahtar kartın arkasında el yazısıyla 904 yazıyor." }
+    { x: 14, z: 6.8, kind: "photograph", title: "Saltwater Photograph", description: "Islanmış fotoğrafın arkasında Solana Hotel'in mühürü ve 22:14 saati var. Karede, otele girmeden önce aynı beyaz sedanın sahil yolunda beklediği görülüyor." },
+    { x: 43, z: -6.8, kind: "memory-card", title: "Recovered Camera Card", description: "Güvenlik kamerasından çıkan kartta silinmiş bir kayıt kurtarıldı. Plakanın son karakterleri 904 numaralı odaya ait servis fişiyle eşleşiyor." },
+    { x: 83, z: 6.8, kind: "keycard", title: "The Room Key", description: "Solana Hotel'in 904 numaralı odasına ait anahtar kart. Manyetik iz, fotoğraftaki saatten üç dakika sonra kullanıldığını gösteriyor." },
+    { x: -48, z: -6.8, kind: "ledger", title: "Harbor Ledger", description: "Servis yolundaki defterde gece teslimatları ve sahte oda numaraları var. Son sayfada aynı sedanın limana yaptığı iki sefer kaydedilmiş." },
+    { x: -82, z: 6.8, kind: "recorder", title: "Voice Memo", description: "Küçük ses kayıt cihazında kesilmiş bir mesaj var: 'Gelgit çekilmeden önce kuzey iskelesine getir.' Dosya, olayın yalnızca otelle sınırlı olmadığını gösteriyor." }
   ]);
   return {
     playerSpawn: { x: -14, z: 7.5 }, vehicle, traffic, interactables, lamps, buildingsLoaded, buildingSource,
     palmsLoaded: palmInstances.length > 0,
-    update(dt, elapsed) {
+    update(dt, elapsed, activeEvidenceIndex = -1) {
       for (const car of traffic) {
         car.x += car.dir * (2.4 + Math.sin(elapsed * 0.35 + car.phase) * 0.4) * dt;
         if (car.x > 105) car.x = -105;
         if (car.x < -105) car.x = 105;
         car.mesh.position.x = car.x;
+      }
+      for (const item of interactables) {
+        if (!item.group.visible) continue;
+        const active = item.index === activeEvidenceIndex;
+        item.ring.material.opacity = active ? 0.9 : 0.34;
+        item.ring.scale.setScalar(active ? 1 + Math.sin(elapsed * 3.4) * 0.085 : 0.9);
+        item.glyph.position.y = 0.78 + Math.sin(elapsed * 2.6 + item.index) * (active ? 0.055 : 0.025);
+        item.display.rotation.y += dt * (active ? 0.24 : 0.08);
       }
     }
   };
