@@ -69,6 +69,8 @@ try {
   assert.equal(webgl.error, 0, "WebGL must have no pending error after scene startup");
 
   await page.locator("#start-btn").click();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
   await page.locator("#weather-btn").click();
   await page.locator("#time-btn").click();
   await page.locator("#cinema-btn").click();
