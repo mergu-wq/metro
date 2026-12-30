@@ -30,7 +30,7 @@ function loadPbr(prefix, repeatX, repeatY) {
     color: load("color", THREE.SRGBColorSpace),
     normal: load("normal"),
     roughness: load("roughness"),
-    ao: ["concrete", "metal"].includes(prefix) ? load("ao") : null,
+    ao: ["asphalt", "concrete", "metal"].includes(prefix) ? load("ao") : null,
     metalness: prefix === "metal" ? load("metalness") : null,
     displacement: prefix === "metal" ? load("displacement") : null
   };
@@ -1442,7 +1442,9 @@ function addStreetNameSign(scene, x, z, name, yaw = 0, metalMaterial = null) {
   if (!name || name.length > 34) return;
   const group = new THREE.Group();
   const postMaterial = metalMaterial || new THREE.MeshStandardMaterial({ color: 0x303d3d, metalness: 0.6, roughness: 0.4 });
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.25, 8, 6), postMaterial);
+  const postGeometry = new THREE.CylinderGeometry(0.045, 0.06, 3.25, 8, 6);
+  postGeometry.setAttribute("uv2", postGeometry.attributes.uv.clone());
+  const post = new THREE.Mesh(postGeometry, postMaterial);
   post.position.y = 1.62; group.add(post);
   const signCanvas = document.createElement("canvas");
   signCanvas.width = 512; signCanvas.height = 96;
