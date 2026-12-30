@@ -299,8 +299,10 @@ export function enhanceModelMaterials(root, kind = "paint") {
     if (!child.isMesh || !child.material) return;
     const enhance = (source) => {
       const name = String(source.name || "").toLowerCase();
+      const glassLike = /glass|window|windscreen|windshield/.test(name) ||
+        source.transparent === true || Number(source.opacity) < 0.92 || Number(source.transmission) > 0.02;
       let material = source.clone();
-      if (/glass|window|windscreen|windshield/.test(name)) {
+      if (glassLike) {
         material = asPhysical(material);
         material.roughness = Math.min(material.roughness, 0.18);
         material.metalness = 0.02;
@@ -323,8 +325,8 @@ export function enhanceModelMaterials(root, kind = "paint") {
         material.clearcoat = Math.max(material.clearcoat || 0, 0.42);
         return enhancePhotorealMaterial(material, { kind: "metal", environmentIntensity: 1.32 });
       }
-      if (/paint|body|car/.test(name)) {
-        material.clearcoat = Math.max(material.clearcoat || 0, 0.78);
+      if (/paint|body|car/.test(name) || kind === "paint") {
+        material.clearcoat = Math.max(material.clearcoat || 0, 0.72);
         material.clearcoatRoughness = 0.2;
       } else if (kind === "facade") {
         material.clearcoat = Math.max(material.clearcoat || 0, 0.08);
