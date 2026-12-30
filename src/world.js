@@ -481,8 +481,8 @@ function addNauticalPorthole(scene, face, seed) {
     .addScaledVector(face.normal, 0.12);
   const glass = new THREE.Mesh(new THREE.CircleGeometry(0.46, 28),
     new THREE.MeshPhysicalMaterial({
-      color: 0x284c58, metalness: 0.5, roughness: 0.18,
-      clearcoat: 0.86, clearcoatRoughness: 0.13, side: THREE.DoubleSide
+      color: 0x284c58, metalness: 0.035, roughness: 0.13, ior: 1.48,
+      clearcoat: 0.94, clearcoatRoughness: 0.09, side: THREE.DoubleSide
     }));
   glass.position.copy(center); glass.quaternion.copy(quaternion);
   glass.name = "Streamline Moderne porthole glazing"; scene.add(glass);
@@ -952,9 +952,9 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   const rooftopCount = addRooftopEquipment(scene, rooftopPlacements);
   const detailLodChunks = [];
   const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x6b8d99, metalness: 0.48, roughness: 0.16, clearcoat: 0.9,
-    clearcoatRoughness: 0.12, emissive: 0x071821, emissiveIntensity: 0.16,
-    side: THREE.DoubleSide
+    color: 0x6b8d99, metalness: 0.025, roughness: 0.12,
+    clearcoat: 0.96, clearcoatRoughness: 0.085, ior: 1.48,
+    emissive: 0x071821, emissiveIntensity: 0.11, side: THREE.DoubleSide
   });
   const trimMaterial = new THREE.MeshStandardMaterial({
     color: 0xb9a17f, metalness: 0.34, roughness: 0.52, side: THREE.DoubleSide
@@ -2093,6 +2093,7 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
     clipBias: 0.003,
     textureWidth: 512,
     textureHeight: 512,
+    multisample: 0,
     color: 0x405c65
   });
   waterReflector.rotation.x = -Math.PI / 2;
