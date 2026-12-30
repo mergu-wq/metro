@@ -287,38 +287,50 @@ export function setPhotorealWetness(material, amount) {
 }
 
 export function enhanceModelMaterials(root, kind = "paint") {
+  const asPhysical = (source) => {
+    if (source.isMeshPhysicalMaterial) return source;
+    const physical = new THREE.MeshPhysicalMaterial();
+    physical.copy(source);
+    source.dispose();
+    return physical;
+  };
   root?.traverse?.((child) => {
     if (!child.isMesh || !child.material) return;
-    const enhance = (material) => {
-      const name = String(material.name || "").toLowerCase();
+    const enhance = (source) => {
+      const name = String(source.name || "").toLowerCase();
+      let material = source.clone();
       if (/glass|window|windscreen|windshield/.test(name)) {
-        material = material.clone();
-        if (material.isMeshPhysicalMaterial) {
-          material.roughness = Math.min(material.roughness, 0.18);
-          material.metalness = 0.02;
-          material.clearcoat = Math.max(material.clearcoat || 0, 0.82);
-          material.clearcoatRoughness = 0.12;
-          material.envMapIntensity = 1.65;
-        }
+        material = asPhysical(material);
+        material.roughness = Math.min(material.roughness, 0.18);
+        material.metalness = 0.02;
+        material.clearcoat = Math.max(material.clearcoat || 0, 0.88);
+        material.clearcoatRoughness = 0.1;
+        material.envMapIntensity = 1.65;
+        material.reflectivity = 0.92;
         return enhancePhotorealMaterial(material, { kind: "glass", environmentIntensity: 1.65 });
       }
-      material = material.clone();
       if (/tire|tyre|rubber/.test(name)) {
         material.metalness = 0;
-        material.roughness = 0.86;
+        material.roughness = 0.88;
         material.color?.multiplyScalar?.(0.62);
-      } else if (/chrome|metal|trim|alloy/.test(name)) {
-        material.metalness = Math.max(material.metalness || 0, 0.68);
-        material.roughness = Math.min(material.roughness ?? 0.5, 0.38);
-      } else if (/paint|body|car/.test(name)) {
-        if (material.isMeshPhysicalMaterial) {
-          material.clearcoat = Math.max(material.clearcoat || 0, 0.72);
-          material.clearcoatRoughness = 0.22;
-        }
+        return enhancePhotorealMaterial(material, { kind: "paint", environmentIntensity: 0.45 });
+      }
+      material = asPhysical(material);
+      if (/chrome|metal|trim|alloy/.test(name)) {
+        material.metalness = Math.max(material.metalness || 0, 0.72);
+        material.roughness = Math.min(material.roughness ?? 0.5, 0.34);
+        material.clearcoat = Math.max(material.clearcoat || 0, 0.42);
+        return enhancePhotorealMaterial(material, { kind: "metal", environmentIntensity: 1.32 });
+      }
+      if (/paint|body|car/.test(name)) {
+        material.clearcoat = Math.max(material.clearcoat || 0, 0.78);
+        material.clearcoatRoughness = 0.2;
+      } else if (kind === "facade") {
+        material.clearcoat = Math.max(material.clearcoat || 0, 0.08);
+        material.clearcoatRoughness = 0.72;
       }
       return enhancePhotorealMaterial(material, {
-        kind: /chrome|metal|trim|alloy/.test(name) ? "metal" : kind,
-        environmentIntensity: /chrome|metal|trim|alloy/.test(name) ? 1.28 : 0.94
+        kind, environmentIntensity: kind === "facade" ? 0.82 : 0.98
       });
     };
     child.material = Array.isArray(child.material) ? child.material.map(enhance) : enhance(child.material);
