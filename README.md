@@ -51,7 +51,7 @@ See CREDITS_AND_LICENSES.md and asset_manifest.json.
 This is an initial playable foundation, not a completed photorealistic open-world game.
 
 - The South Beach building footprints are geographically aligned to the county GIS source. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
-- The Art Deco models are generic CC0 models, not scans or exact reproductions of named Miami hotels. The building models currently use simplified invisible box collision proxies.
+- The Art Deco fallback models are generic CC0 models, not scans or exact reproductions of named Miami hotels. County-GIS buildings use a single static Rapier triangle-mesh collider fitted to their extruded footprints; fallback GLB buildings still use simplified box proxies.
 - The player uses a dynamic capsule with basic movement. There is no full animation rig, stair solver, advanced foot IK, or finished crouch collider resizing yet.
 - The vehicle is a rigid-body prototype with a simplified drive model, not a tire/suspension simulation.
 - The traffic route is a small prototype. There is no full traffic-light logic, pedestrian navigation, skeletal NPC animation, police AI, or crowd simulation.
@@ -63,6 +63,6 @@ Do not describe this repository state as complete. The next milestone should ext
 
 ## South Beach GIS block
 
-The build optionally fetches a small, geographically bounded GeoJSON extract from the Miami-Dade BuildingFootprint2D FeatureServer. The origin is 10th Street & Ocean Drive in Miami Beach. Buildings are generated from the county's actual polygon footprints and height attribute, then batched into a single render mesh; approximate AABB colliders are added to the physics world. This is footprint-based massing rather than photogrammetry or LOD2 facade geometry.
+The build optionally fetches a geographically bounded GeoJSON extract from Miami-Dade County's 2024 Building_Footprints FeatureServer (layer 32). The origin is 10th Street & Ocean Drive in Miami Beach. County polygons, height, floor count, year-built and building-type fields generate batched metre-scale building massing. A single static Rapier triangle-mesh collider follows the resulting outlines and holes rather than oversized AABB boxes. This remains footprint-based massing rather than photogrammetry or LOD2 facade geometry.
 
 If the public ArcGIS service is unavailable during a build, the project keeps the existing CC0 Art Deco GLB fallback models. The runtime status label distinguishes the county-GIS path from the fallback. The data source, attribution and current height-unit assumption are documented in CREDITS_AND_LICENSES.md.
