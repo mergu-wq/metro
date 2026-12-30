@@ -53,11 +53,11 @@
       <div class="mission" data-id="2"><div class="mission-head"><b>03 · Gece bağlantısı</b><span class="tag">KİLİTLİ</span></div><p>Tanığın son temasını bulmak için sahil hattını takip et.</p></div>
     </div>
     <div class="rule"></div>
-    <button class="btn" id="walkBtn">YÜRÜME MODUNU BAŞLAT</button>
+    <button class="btn" id="walkBtn">BİRİNCİ ŞAHIS MODUNU BAŞLAT</button>
     <div class="button-row"><button class="btn secondary" id="focusBtn">GÖREVİ GÖSTER</button><button class="btn secondary" id="overviewBtn">KUŞBAKIŞI</button></div>
     <div class="rule"></div>
     <div class="eyebrow">Field controls</div>
-    <div class="sub"><span class="key">W</span> <span class="key">A</span> <span class="key">S</span> <span class="key">D</span> hareket · <span class="key">Shift</span> koş · fare bakış · <span class="key">E</span> incele · <span class="key">Esc</span> fareyi bırak</div>
+    <div class="sub"><span class="key">W</span> <span class="key">A</span> <span class="key">S</span> <span class="key">D</span> hareket · <span class="key">Shift</span> koş · fare bakış · <span class="key">E</span> yakındaki kanıtı incele · <span class="key">Esc</span> fareyi bırak</div>
   </aside>
   <aside class="panel right">
     <div class="eyebrow">Field telemetry</div><div class="section-title">Saha durumu</div>
@@ -72,7 +72,7 @@
   <div id="crosshair"></div><div id="walkhint">WASD HAREKET · E İNCELE · ESC ÇIK</div>
   <div id="maplegend">MIAMI BEACH · OCEAN DRIVE SECTOR · LIVE 3D DATA</div>
   <div id="toast"></div>
-  <div id="startscreen"><div class="startcard"><div class="eyebrow">Miami Beach · Florida · 22:48 EST</div><h1>AFTER<span>HOURS.</span></h1><p>Şehir sustuğunda hikâye başlar. Gerçek Miami Beach coğrafyasını ve mevcut 3B şehir verisini kullanarak kıyı hattında iz sür.</p><div class="start-meta"><span>REAL-WORLD MAP</span><span>3D CITY DATA</span><span>INVESTIGATION 01</span></div><button class="btn" id="startBtn">VARDİYAYA BAŞLA</button><p style="font-size:9px;margin-top:13px">İlk yükleme, bağlantı hızına göre birkaç saniye sürebilir. Harita verileri çevrimiçi servislerden alınır.</p></div></div>
+  <div id="startscreen"><div class="startcard"><div class="eyebrow">Miami Beach · Florida · 22:48 EST</div><h1>AFTER<span>HOURS.</span></h1><p>Şehir sustuğunda hikâye başlar. Gerçek Miami Beach 3B bina geometrilerinin arasında göz hizasında dolaş; WASD ile yürü, fareyle çevrene bak ve sokak seviyesindeki kanıtları ara.</p><div class="start-meta"><span>REAL-WORLD MAP</span><span>3D CITY DATA</span><span>INVESTIGATION 01</span></div><button class="btn" id="startBtn">VARDİYAYA BAŞLA</button><p style="font-size:9px;margin-top:13px">İlk yükleme, bağlantı hızına göre birkaç saniye sürebilir. Harita verileri çevrimiçi servislerden alınır.</p></div></div>
   <div id="loading"><div class="loader"><div class="loader-title">MIAMI WORLD STREAMING</div><div class="loader-line"><i></i></div><div id="loadmsg" class="sub">Coğrafi servisler başlatılıyor…</div></div></div>
 </div>
 <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
@@ -108,11 +108,11 @@ function collectEvidence(i){
  if(state.collected.has(i)){toast('Bu kanıt zaten kaydedildi.');return}
  state.collected.add(i);updateHud();
  toast('KANIT KAYDEDİLDİ · '+missions[i].hint);
- if(i<2){state.active=i+1;updateHud();setTimeout(()=>{const m=missions[i+1];viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,380),orientation:{heading:0,pitch:Cesium.Math.toRadians(-42),roll:0},duration:3});toast('YENİ İZ AÇILDI · '+missions[i+1].title.toUpperCase())},1200)}
+ if(i<2){state.active=i+1;updateHud();setTimeout(()=>{const m=missions[i+1];if(state.walking){const east=(m.lon-state.lon)*Math.cos(state.lat*Math.PI/180),north=m.lat-state.lat;state.heading=Math.atan2(east,north);cameraAtPlayer();toast('YENİ İZ AÇILDI · '+missions[i+1].title.toUpperCase())}else{viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,380),orientation:{heading:0,pitch:Cesium.Math.toRadians(-42),roll:0},duration:3});toast('YENİ İZ AÇILDI · '+missions[i+1].title.toUpperCase())}},1200)}
  else{toast('DOSYA TAMAMLANDI · TANIK BULUNDU');$('maplegend').textContent='CASE 001 · CLOSED · MIAMI BEACH'}
 }
 function distanceMeters(a,b){const dy=(a.lat-b.lat)*111320,dx=(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180);return Math.hypot(dx,dy)}
-function focusMission(){const m=missions[state.active];viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,210),orientation:{heading:0,pitch:Cesium.Math.toRadians(-48),roll:0},duration:1.8})}
+function focusMission(){const m=missions[state.active];if(state.walking){const east=(m.lon-state.lon)*Math.cos(state.lat*Math.PI/180),north=m.lat-state.lat;state.heading=Math.atan2(east,north);cameraAtPlayer();toast('GÖREV İŞARETİNE DÖNÜLDÜ · '+m.title.toUpperCase());return;}viewer.camera.flyTo({destination:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,210),orientation:{heading:0,pitch:Cesium.Math.toRadians(-48),roll:0},duration:1.8})}
 function addMissionMarkers(){
  missions.forEach((m,i)=>{
   const e=viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(m.lon,m.lat,4),point:{pixelSize:12,color:i===0?Cesium.Color.fromCssColorString('#e7bc78'):Cesium.Color.fromCssColorString('#65d8dc'),outlineColor:Cesium.Color.WHITE,outlineWidth:2,disableDepthTestDistance:100000},label:{text:String(i+1).padStart(2,'0')+'  '+m.title.toUpperCase(),font:'10px sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,pixelOffset:new Cesium.Cartesian2(0,-16),disableDepthTestDistance:100000}});
