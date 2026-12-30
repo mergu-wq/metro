@@ -11,9 +11,14 @@ const query = `[out:json][timeout:55];
   way["tourism"~"hotel|motel|hostel|guest_house"](${box});
   way["shop"](${box});
   way["amenity"~"restaurant|cafe|bar|fast_food"](${box});
+  way["highway"~"service|footway|pedestrian|path|living_street"](${box});
+  way["leisure"~"garden|park"](${box});
+  way["landuse"~"grass|meadow"](${box});
+  way["natural"~"scrub|wood"](${box});
   node["tourism"~"hotel|motel|hostel|guest_house"](${box});
   node["shop"](${box});
   node["amenity"~"restaurant|cafe|bar|fast_food"](${box});
+  node["entrance"](${box});
 );
 out body geom;`;
 const endpoints = [
