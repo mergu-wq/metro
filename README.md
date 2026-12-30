@@ -1,42 +1,58 @@
-# MIAMI: AFTER HOURS
+# MIAMI — After Hours
 
-Miami Beach, Florida çevresinde geçen CesiumJS tabanlı açık dünya keşif prototipi.
+A first-person crime-thriller game prototype, set in an original South Beach-inspired street slice. The project is moving away from the previous Cesium map-walking prototype toward a real-time Three.js scene with Rapier rigid-body physics.
 
-## Çalıştırma
+## Current vertical slice
 
-**Vercel:** Bu depo statik bir web sitesidir. Vercel'de projeyi GitHub deposu `mergu-wq/metro` üzerinden içe aktar. Framework Preset: **Other**; Build Command: boş; Output Directory: `.`; Install Command: boş. Bir build adımı gerekmez.
+- First-person WASD movement, mouse look, sprint, crouch, jump and pointer-lock handling.
+- Rapier 3D dynamic capsule player body, static building collision volumes and a drivable rigid-body car.
+- A small hand-authored street block with asphalt, sidewalks, curb geometry, road markings, lamp posts, tropical palms and an ocean edge.
+- GLB Art Deco building shells, palm-tree instancing and a GLB vehicle. The game does not create fake cube buildings when a model is missing.
+- ambientCG PBR asphalt/concrete map download and unpack step.
+- SSAO, restrained emissive bloom, one directional key light, controlled local street lights, fog, rain particles, day/night switch and a planar puddle reflection.
+- Three original evidence interactions and localStorage progress persistence.
+- A lightweight moving-car route prototype and a simple first-person driving mode.
 
-**Bilgisayarda:** Depoyu klonladıktan sonra kök dizinde `run_local.bat` (Windows) veya `./run_local.sh` (macOS/Linux) çalıştır. Ardından `http://localhost:8000` adresini aç. Python 3 gerekir. HTML dosyasını `file://` ile doğrudan açmak yerine yerel HTTP sunucusu kullan.
+## Run locally
 
-## Kontroller
+Requires Node.js 20 or newer. The build step fetches the free asset files into the assets folder and checks JavaScript syntax.
 
-- WASD veya ok tuşları: hareket
-- Shift: daha hızlı hareket
-- Fare: yürüme modunda kamerayı döndür
-- E: yakındaki görev kanıtını incele
-- Esc: fare kilidini bırak
+\`\`\`bash
+npm run build
+python -m http.server 8000
+\`\`\`
 
-## Prototipte bulunanlar
+Open http://localhost:8000. Do not open the module-based game as a file URL.
 
-- Miami Beach merkezli uydu haritası
-- ArcGIS I3S üzerinden Miami Beach 3B bina katmanı
-- Üç aşamalı keşif/görev akışı ve konum işaretçileri
-- Yürüme kamerası, kamera odağı ve kuşbakışı
-- Basit yağmur/gündüz görünümü kontrolleri
-- GLB/GLTF dosyasını sahneye içe aktarma denemesi
-- Mobil ekranlar için uyarlanan kontrol panelleri
+## Controls
 
-## Önemli sınırlar
+| Key | Action |
+| --- | --- |
+| WASD | Walk / drive |
+| Mouse | Look around |
+| Shift | Sprint |
+| Ctrl | Crouch (camera height) |
+| Space | Jump |
+| E | Examine evidence / enter nearby vehicle |
+| F | Enter or exit vehicle |
+| Esc | Release mouse |
 
-Bu sürüm bir **oynanabilir web prototipidir**, tamamlanmış AAA oyun değildir. Oyuncu hareketi, görev sistemi, çarpışma/fizik, araçlar, NPC yapay zekâsı, kayıt sistemi ve tam dünya streaming altyapısı henüz üretim seviyesinde değildir. Yürüme hareketi şu an coğrafi koordinatları değiştirir; gerçek yol/engel çarpışması yapmaz. GLTF modelleri harici bağımlılık ve texture dosyaları içeriyorsa içe aktarma başarısı değişebilir.
+## Asset delivery
 
-Kullanılan Miami Beach bina verisi 2015 planimetrik bina verilerinden üretilmiş LOD2/3B bina modelleridir. Bu, her binanın güncel ve fotogerçekçi cephe taraması olduğu anlamına gelmez.
+The build script downloads the listed CC0 GLB models from Mint's free-model endpoints and PBR JPEG texture maps from ambientCG. Every GLB is checked for the glTF binary header before being written. If an upstream endpoint is unavailable, the build reports the missing asset and does not manufacture a substitute model. Check Vercel build logs for the asset and material status lines.
 
-## Teknik
+See CREDITS_AND_LICENSES.md and asset_manifest.json.
 
-- CesiumJS 1.124 (CDN)
-- Esri World Imagery
-- Miami Beach 3B binaları için ArcGIS I3S SceneServer
-- Build aracı veya npm paketi gerekmez
+## Important limitations — not a finished AAA game
 
-Kaynaklar ve lisans notları için [CREDITS_AND_LICENSES.md](CREDITS_AND_LICENSES.md) dosyasına bak.
+This is an initial playable foundation, not a completed photorealistic open-world game.
+
+- The current block is South Beach-inspired but is not yet aligned to surveyed Miami street/building coordinates. There is no complete Miami city map or region streaming.
+- The Art Deco models are generic CC0 models, not scans or exact reproductions of named Miami hotels. The building models currently use simplified invisible box collision proxies.
+- The player uses a dynamic capsule with basic movement. There is no full animation rig, stair solver, advanced foot IK, or finished crouch collider resizing yet.
+- The vehicle is a rigid-body prototype with a simplified drive model, not a tire/suspension simulation.
+- The traffic route is a small prototype. There is no full traffic-light logic, pedestrian navigation, skeletal NPC animation, police AI, or crowd simulation.
+- SSAO, bloom, weather and planar reflection are wired into the render pipeline, but high-end volumetric lighting, full-screen weather response, high-density photogrammetry and production-grade LOD/occlusion streaming are not implemented.
+- No browser end-to-end acceptance test has yet certified every control on every device.
+
+Do not describe this repository state as complete. The next milestone should replace generic block placement with licensed, geographically grounded Miami environment data and add rigged, animated NPCs, robust mesh collision, vehicle handling and chunk streaming.

@@ -1,27 +1,33 @@
 # Credits and licenses
 
-Bu prototip harici harita ve 3B coğrafi veri servisleri kullanır. Bu veri ve servislerin kullanım koşulları, bu depodaki istemci kodundan ayrıdır.
+Only no-cost assets are requested by the build script. Asset download endpoints and license claims are external dependencies and should be rechecked before redistribution.
 
-## 3B bina verisi
+## 3D models — Mint free 3D models
 
-- Sağlayıcı: Miami-Dade County Information Technology Department / Miami Beach bina verisi
-- ArcGIS I3S SceneServer: https://services8.arcgis.com/aN6VbhGm9QnG1H62/arcgis/rest/services/City_of_Miami_Beach_Sea_Level_Rise_Freideriki_WSL1/SceneServer
-- Katman: `Buildings3D_MiamiBeach`
-- Veri açıklaması: 2015 planimetrik binalarından hazırlanmış 3B/LOD2 modeller; Miami Beach sınırıyla kırpılmıştır.
-- Veri açıklaması ve telif bilgisi: Miami-Dade County Information Technology Department. Ayrıntı: https://services8.arcgis.com/aN6VbhGm9QnG1H62/arcgis/rest/services/City_of_Miami_Beach_Sea_Level_Rise_Freideriki_WSL1/SceneServer/layers/0
+The following individual model pages advertise CC0 licensing and GLB downloads:
 
-Bu veri, fotogerçekçi bina cephe dokuları veya güncel tüm yapıların garantisi değildir. Servis erişilebilirliği, kapsamı ve kullanım şartları sağlayıcı tarafından belirlenir.
+- Art Deco Apartment Building — https://mint.gg/free-3d-models/art-deco-apartment-building
+- Art Deco House — https://mint.gg/free-3d-models/art-deco-house
+- Art Deco Skyscraper — https://mint.gg/free-3d-models/art-deco-skyscraper
+- Palm Tree — https://mint.gg/free-3d-models/palm-tree
+- Realistic Modern Car — https://mint.gg/free-3d-models/realistic-modern-car
+- Walking Pedestrian Man — https://mint.gg/free-3d-models/walking-pedestrian-man
 
-## Uydu görüntüsü
+Direct GLB endpoints are declared in scripts/fetch-assets.mjs. These are generic CC0 model assets and are not exact Miami building scans or branded vehicles. The pedestrian asset is a static visual model; no rigged walk cycle is claimed.
 
-- Esri World Imagery: https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer
-- Görüntü, sağlayıcının attribution/kullanım koşullarına tabidir. Uygulamadaki Cesium/Esri atıf göstergesini kaldırmayın.
+## PBR materials — ambientCG
 
-## Harita motoru
+- Asphalt001 1K JPG — https://ambientcg.com/view?id=Asphalt001
+- Concrete047A 1K JPG — https://ambientcg.com/view?id=Concrete047A
 
-- CesiumJS: https://cesium.com/platform/cesiumjs/
-- CesiumJS kaynak kodu ve lisans bilgisi: https://github.com/CesiumGS/cesium
+The asset pages publish the materials under CC0. ZIP downloads are requested by scripts/fetch-assets.mjs; selected Color, NormalGL, Roughness and AmbientOcclusion maps are stored in assets/materials/ when present.
 
-## Proje kodu
+## Runtime libraries
 
-Bu repodaki özgün HTML/CSS/JavaScript prototip kodu proje sahibine aittir. Harici harita, bina verisi, kütüphane veya içe aktarılan modeller için sahiplik/lisans iddiası içermez. Bu depodaki kodu kullanırken yukarıdaki üçüncü taraf koşullarına ayrıca uyulmalıdır.
+- Three.js — https://github.com/mrdoob/three.js — MIT License.
+- Rapier 3D — https://github.com/dimforge/rapier — Apache-2.0 / MIT dual license.
+- Three.js post-processing examples and Reflector are part of the Three.js repository and use its license.
+
+## Project code
+
+Original game code in this repository is maintained for the MIAMI — After Hours project. Third-party assets and libraries remain subject to their respective licenses. Do not remove this file or the upstream license/attribution terms.

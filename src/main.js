@@ -1,0 +1,307 @@
+import * as THREE from "three";
+import {
+  createPhysics, createPlayerBody, stepPhysics, setHorizontalVelocity,
+  jumpBody, isPlayerGrounded, teleportBody
+} from "./physics.js";
+import { createWorld } from "./world.js";
+import { createRenderPipeline, createRain, createWetPuddle, setNightEnvironment } from "./effects.js";
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("view");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x07121c);
+scene.fog = new THREE.FogExp2(0x101b27, 0.006);
+const camera = new THREE.PerspectiveCamera(79, window.innerWidth / window.innerHeight, 0.08, 420);
+camera.rotation.order = "YXZ";
+const fill = new THREE.HemisphereLight(0x9fb9bf, 0x1d2423, 0.13);
+scene.add(fill);
+const sun = new THREE.DirectionalLight(0xffd9ae, 0.42);
+sun.position.set(-65, 95, 48); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -115; sun.shadow.camera.right = 115;
+sun.shadow.camera.top = 100; sun.shadow.camera.bottom = -100;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 230;
+sun.shadow.bias = -0.00018; scene.add(sun);
+const pipeline = createRenderPipeline(renderer, scene, camera);
+const rain = createRain(scene);
+
+let physics, player, world;
+let playing = false, pointerLocked = false, inVehicle = false;
+let yaw = 0.12, pitch = -0.04, crouching = false, running = false;
+let rainEnabled = false, isDay = false, elapsed = 0, lastFrame = performance.now();
+let frameSamples = 0, fpsLast = performance.now(), lastInteractScan = 0, toastTimer = 0;
+let vehicleYaw = Math.PI, vehicleSpeed = 0;
+const keys = new Set();
+const missionData = [
+  { title: "Saltwater Photograph", short: "01 · Photograph", objective: "Lummus Park yakınındaki ilk kanıtı kaydet." },
+  { title: "Recovered Camera Card", short: "02 · Camera Card", objective: "Ocean Drive üzerindeki kamera kartını bul." },
+  { title: "The Room Key", short: "03 · Room 904", objective: "Otelin servis girişindeki anahtar kartı incele." }
+];
+let collected = [false, false, false], currentMission = 0;
+const saveKey = "miami-after-hours-save-v2";
+
+function showToast(message) {
+  const element = $("toast");
+  element.textContent = message;
+  element.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => element.classList.remove("show"), 2600);
+}
+function setLoading(message) { $("loading-text").textContent = message; }
+function loadSave() {
+  try {
+    const save = JSON.parse(localStorage.getItem(saveKey) || "null");
+    if (save && Array.isArray(save.collected) && save.collected.length === 3) {
+      collected = save.collected.map(Boolean);
+      currentMission = Math.min(2, collected.filter(Boolean).length);
+    }
+  } catch (error) { console.warn("Save data ignored:", error); }
+}
+function saveProgress() {
+  try { localStorage.setItem(saveKey, JSON.stringify({ collected, currentMission, savedAt: new Date().toISOString(), version: 2 })); }
+  catch (error) { console.warn("Save unavailable:", error); }
+}
+function renderObjectives() {
+  $("objectives").innerHTML = missionData.map((mission, index) =>
+    '<div class="objective ' + (collected[index] ? "done" : "") + '">' +
+    "<b>" + (collected[index] ? "✓" : String(index + 1).padStart(2, "0")) + "</b>" + mission.short + "</div>"
+  ).join("");
+  const count = collected.filter(Boolean).length;
+  $("progress-bar").style.width = (count / 3 * 100) + "%";
+  $("progress-label").textContent = count + " / 3 EVIDENCE LOGGED";
+  $("mission-copy").textContent = count === 3
+    ? "Dosya şimdilik kapandı. Mara'nın bulduğu kayıt, Miami'deki başka bir vakaya uzanıyor."
+    : missionData[currentMission].objective;
+}
+function missionComplete(index) {
+  if (index !== currentMission || collected[index]) return;
+  collected[index] = true;
+  currentMission = Math.min(2, currentMission + 1);
+  renderObjectives(); saveProgress();
+  if (world?.interactables[index]) world.interactables[index].group.visible = false;
+  if (collected.every(Boolean)) showToast("CASE 01 COMPLETE · THE ROOM 904 RECORD IS SAVED");
+  else showToast("EVIDENCE LOGGED · " + missionData[index].title.toUpperCase());
+}
+function updatePrompt() {
+  if (!playing || inVehicle) { $("prompt").classList.remove("visible"); return; }
+  const p = player.body.translation();
+  let nearest = null, nearestDistance = 3.7;
+  for (const item of world.interactables) {
+    if (item.collected || collected[item.index] || !item.group.visible) continue;
+    const d = Math.hypot(item.spec.x - p.x, item.spec.z - p.z);
+    if (d < nearestDistance) { nearest = item; nearestDistance = d; }
+  }
+  if (nearest) {
+    $("prompt").textContent = "E  ·  EXAMINE " + nearest.spec.title.toUpperCase();
+    $("prompt").classList.add("visible"); $("prompt").dataset.target = String(nearest.index); return;
+  }
+  if (world.vehicle) {
+    const vp = world.vehicle.body.translation();
+    if (Math.hypot(vp.x - p.x, vp.z - p.z) < 4.8) {
+      $("prompt").textContent = "F  ·  ENTER VEHICLE";
+      $("prompt").classList.add("visible"); $("prompt").dataset.target = "vehicle"; return;
+    }
+  }
+  $("prompt").classList.remove("visible");
+}
+function interact() {
+  if (!playing || inVehicle) return;
+  const p = player.body.translation();
+  let nearest = null, dist = 3.7;
+  for (const item of world.interactables) {
+    if (item.collected || collected[item.index] || !item.group.visible) continue;
+    const d = Math.hypot(item.spec.x - p.x, item.spec.z - p.z);
+    if (d < dist) { nearest = item; dist = d; }
+  }
+  if (nearest) {
+    if (nearest.index !== currentMission) { showToast("BU KANIT HENÜZ DOSYAYA AÇILMADI."); return; }
+    showToast(nearest.spec.description);
+    nearest.collected = true; missionComplete(nearest.index); return;
+  }
+  if (world.vehicle) {
+    const vp = world.vehicle.body.translation();
+    if (Math.hypot(vp.x - p.x, vp.z - p.z) < 4.8) { enterVehicle(); return; }
+  }
+  showToast("YAKINDA İNCELENECEK BİR ŞEY YOK.");
+}
+function enterVehicle() {
+  if (!world.vehicle || inVehicle) return;
+  const p = player.body.translation(), vp = world.vehicle.body.translation();
+  if (Math.hypot(vp.x - p.x, vp.z - p.z) > 4.8) return;
+  inVehicle = true; vehicleYaw = world.vehicle.yaw;
+  player.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+  $("mode").textContent = "DRIVING"; $("prompt").classList.remove("visible");
+  showToast("ARAÇ KONTROLÜ · WASD SÜRÜŞ · F İN");
+}
+function exitVehicle() {
+  if (!inVehicle || !world.vehicle) return;
+  const vp = world.vehicle.body.translation();
+  const side = new THREE.Vector3(Math.cos(vehicleYaw), 0, -Math.sin(vehicleYaw));
+  teleportBody(player.body, vp.x + side.x * 2.4, 1.02, vp.z + side.z * 2.4);
+  inVehicle = false; vehicleSpeed = 0; $("mode").textContent = "ON FOOT";
+  showToast("ARAÇTAN İNİLDİ");
+}
+function updateOnFoot(dt) {
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const wish = new THREE.Vector3();
+  if (keys.has("w") || keys.has("arrowup")) wish.add(forward);
+  if (keys.has("s") || keys.has("arrowdown")) wish.sub(forward);
+  if (keys.has("d") || keys.has("arrowright")) wish.add(right);
+  if (keys.has("a") || keys.has("arrowleft")) wish.sub(right);
+  if (wish.lengthSq() > 0) wish.normalize();
+  crouching = keys.has("control"); running = keys.has("shift") && !crouching;
+  const speed = crouching ? 1.45 : running ? 5.2 : 3.15;
+  setHorizontalVelocity(player.body, wish.x * speed, wish.z * speed);
+  if (keys.has(" ") && isPlayerGrounded(player.body)) { jumpBody(player.body, 5.15); keys.delete(" "); }
+  if (!pointerLocked) $("prompt").classList.remove("visible");
+}
+function updateVehicle(dt) {
+  if (!world.vehicle) return;
+  const accelerate = keys.has("w") || keys.has("arrowup");
+  const brake = keys.has("s") || keys.has("arrowdown");
+  const steering = (keys.has("d") || keys.has("arrowright") ? 1 : 0) -
+    (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+  if (accelerate) vehicleSpeed = Math.min(19, vehicleSpeed + 8.5 * dt);
+  else if (brake) vehicleSpeed = Math.max(-5, vehicleSpeed - 11 * dt);
+  else vehicleSpeed *= Math.max(0, 1 - 1.8 * dt);
+  if (Math.abs(vehicleSpeed) > 0.25) vehicleYaw += steering * dt * Math.min(1, Math.abs(vehicleSpeed) / 5) * Math.sign(vehicleSpeed) * 0.78;
+  const direction = new THREE.Vector3(-Math.sin(vehicleYaw), 0, -Math.cos(vehicleYaw));
+  const body = world.vehicle.body, v = body.linvel();
+  body.setLinvel({ x: direction.x * vehicleSpeed, y: v.y, z: direction.z * vehicleSpeed }, true);
+  body.setRotation({ x: 0, y: Math.sin(vehicleYaw / 2), z: 0, w: Math.cos(vehicleYaw / 2) }, true);
+  world.vehicle.yaw = vehicleYaw;
+  const p = body.translation();
+  world.vehicle.mesh.position.set(p.x, p.y - 0.62, p.z);
+  world.vehicle.mesh.rotation.y = vehicleYaw;
+  world.vehicle.speed = vehicleSpeed;
+}
+function updateCamera() {
+  if (inVehicle && world.vehicle) {
+    const p = world.vehicle.body.translation();
+    camera.position.set(p.x, p.y + 1.02, p.z);
+    camera.rotation.set(-0.025, vehicleYaw, 0, "YXZ");
+  } else {
+    const p = player.body.translation();
+    camera.position.set(p.x, p.y + (crouching ? 0.3 : 0.88), p.z);
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+  }
+}
+function updateClock() {
+  const baseMinutes = Math.floor(elapsed * 0.22);
+  const mins = (48 + baseMinutes) % 60;
+  const hours = (22 + Math.floor((48 + baseMinutes) / 60)) % 24;
+  $("clock").textContent = String(hours).padStart(2, "0") + ":" + String(mins).padStart(2, "0");
+}
+function setRain(enabled) {
+  rainEnabled = enabled; rain.setEnabled(enabled);
+  $("weather-label").textContent = enabled ? "TROPICAL RAIN" : "CLEAR";
+  $("weather-btn").textContent = enabled ? "CLEAR WEATHER" : "RAIN";
+  scene.fog.density = isDay ? 0.0028 : enabled ? 0.009 : 0.006;
+  pipeline.setBloom(enabled ? 0.52 : 0.45);
+  showToast(enabled ? "TROPICAL SHOWER MOVING IN" : "RAIN FRONT HAS PASSED");
+}
+function setDay(enabled) {
+  isDay = enabled;
+  setNightEnvironment(scene, sun, fill, world.lamps, enabled);
+  $("clock").textContent = enabled ? "14:20" : "22:48";
+  if (rainEnabled) scene.fog.density = enabled ? 0.005 : 0.009;
+}
+function onKeyDown(event) {
+  const key = event.key.toLowerCase();
+  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift", "control", " "].includes(key)) {
+    keys.add(key); if (playing) event.preventDefault();
+  }
+  if (key === "e" && !event.repeat) interact();
+  if (key === "f" && !event.repeat) { if (inVehicle) exitVehicle(); else if (world?.vehicle) enterVehicle(); }
+  if (key === "escape") keys.clear();
+}
+document.addEventListener("keydown", onKeyDown);
+document.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
+document.addEventListener("mousemove", (event) => {
+  if (!playing || !pointerLocked || inVehicle) return;
+  yaw -= event.movementX * 0.0021;
+  pitch = THREE.MathUtils.clamp(pitch - event.movementY * 0.0017, -1.22, 1.12);
+});
+document.addEventListener("pointerlockchange", () => {
+  pointerLocked = document.pointerLockElement === canvas;
+  $("help").textContent = playing && !pointerLocked && !inVehicle
+    ? "CLICK TO CAPTURE MOUSE · ESC RELEASE"
+    : "WASD MOVE · SHIFT SPRINT · CTRL CROUCH · SPACE JUMP · E INTERACT · F VEHICLE · ESC RELEASE";
+});
+$("start-btn").addEventListener("click", () => {
+  $("start").classList.add("hidden"); playing = true;
+  if (canvas.requestPointerLock) canvas.requestPointerLock();
+  showToast("MARA VALE · CASE FILE 01 OPENED");
+});
+$("weather-btn").addEventListener("click", () => setRain(!rainEnabled));
+$("time-btn").addEventListener("click", () => setDay(!isDay));
+canvas.addEventListener("click", () => { if (playing && !pointerLocked && !inVehicle) canvas.requestPointerLock?.(); });
+
+async function initialize() {
+  try {
+    loadSave(); renderObjectives();
+    setLoading("Rapier collision world is starting…");
+    physics = await createPhysics();
+    player = createPlayerBody(physics, -14, 7.5);
+    setLoading("Three.js district, licensed models and street props…");
+    world = await createWorld(scene, physics, setLoading);
+    createWetPuddle(scene);
+    setNightEnvironment(scene, sun, fill, world.lamps, false);
+    world.interactables.forEach((item) => {
+      if (collected[item.index]) { item.collected = true; item.group.visible = false; }
+    });
+    $("world-status").textContent = "SOUTH BEACH · PLAYABLE SLICE";
+    $("loading").classList.add("hidden");
+    showToast(world.buildingsLoaded + " ART DECO MODELS · " + (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));
+    requestAnimationFrame(loop);
+  } catch (error) {
+    console.error("MIAMI startup failed:", error);
+    setLoading("Başlatma hatası: " + error.message);
+    $("world-status").textContent = "STARTUP ERROR";
+  }
+}
+function loop(now) {
+  const dt = Math.min(0.04, Math.max(0.001, (now - lastFrame) / 1000));
+  lastFrame = now; elapsed += dt;
+  if (playing && physics && player && world) {
+    if (inVehicle) updateVehicle(dt); else updateOnFoot(dt);
+    stepPhysics(physics, dt);
+    updateCamera();
+    world.update(dt, elapsed);
+    const p = inVehicle && world.vehicle ? world.vehicle.body.translation() : player.body.translation();
+    rain.update(dt, p);
+    if (now - lastInteractScan > 120) { updatePrompt(); lastInteractScan = now; }
+    updateClock();
+    $("mode").textContent = inVehicle ? "DRIVING" : crouching ? "CROUCH" : running ? "SPRINT" : "ON FOOT";
+  } else if (world) {
+    world.update(dt, elapsed);
+    rain.update(dt, new THREE.Vector3(0, 1.7, 0));
+  }
+  pipeline.composer.render();
+  frameSamples++;
+  if (now - fpsLast >= 600) {
+    const fps = Math.round(frameSamples * 1000 / (now - fpsLast));
+    $("fps").textContent = String(fps);
+    $("frame-time").textContent = (1000 / Math.max(1, fps)).toFixed(1) + " ms";
+    frameSamples = 0; fpsLast = now;
+  }
+  requestAnimationFrame(loop);
+}
+window.addEventListener("resize", () => {
+  const width = window.innerWidth, height = window.innerHeight;
+  camera.aspect = width / height; camera.updateProjectionMatrix();
+  renderer.setSize(width, height);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  pipeline.resize(width, height);
+});
+initialize();

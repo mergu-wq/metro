@@ -1,0 +1,272 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { addGround, addStaticBuildingBox, createVehicleBody } from "./physics.js";
+
+const loader = new GLTFLoader();
+const textureLoader = new THREE.TextureLoader();
+const asset = (name) => "/assets/models/" + name;
+const materialAsset = (name) => "/assets/materials/" + name + ".jpg";
+function loadGLB(name) {
+  return new Promise((resolve, reject) => loader.load(asset(name), (gltf) => resolve(gltf), undefined, reject));
+}
+function loadPbr(prefix, repeatX, repeatY) {
+  const load = (suffix, colorSpace) => {
+    const map = textureLoader.load(materialAsset(prefix + "-" + suffix));
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(repeatX, repeatY);
+    map.colorSpace = colorSpace || THREE.NoColorSpace;
+    map.anisotropy = 8;
+    return map;
+  };
+  return {
+    color: load("color", THREE.SRGBColorSpace),
+    normal: load("normal"),
+    roughness: load("roughness"),
+    ao: load("ao")
+  };
+}
+function addRoadMark(scene, x, z, width, depth, material) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.018, depth), material);
+  mesh.position.set(x, 0.014, z);
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+function makeLamp(scene, x, z, lamps) {
+  const metal = new THREE.MeshStandardMaterial({ color: 0x202a2b, metalness: 0.72, roughness: 0.38 });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.12, 6.4, 10), metal);
+  pole.position.set(x, 3.2, z); pole.castShadow = true; scene.add(pole);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.075, 0.075), metal);
+  arm.position.set(x + 0.53, 6.2, z); scene.add(arm);
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.13, 0.3),
+    new THREE.MeshStandardMaterial({ color: 0x263031, metalness: 0.55, roughness: 0.32 }));
+  housing.position.set(x + 1.05, 6.15, z); scene.add(housing);
+  const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0xffd8a0, side: THREE.DoubleSide }));
+  emitter.rotation.x = -Math.PI / 2; emitter.position.set(x + 1.05, 6.07, z); scene.add(emitter);
+  const light = new THREE.PointLight(0xffc98d, 24, 19, 2);
+  light.position.set(x + 1.05, 5.95, z); scene.add(light); lamps.push(light);
+}
+function addNeon(scene, x, y, z, label) {
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.1, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x101719, metalness: 0.4, roughness: 0.48 })));
+  const canvas = document.createElement("canvas");
+  canvas.width = 512; canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = "bold 64px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.shadowColor = "#ff6c9b"; ctx.shadowBlur = 24; ctx.fillStyle = "#ff8bb4";
+  ctx.fillText(label, 256, 64);
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.7, 0.82),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false }));
+  sign.position.z = 0.095; group.add(sign);
+  group.position.set(x, y, z); scene.add(group);
+  const glow = new THREE.PointLight(0xff4f93, 8, 11, 2);
+  glow.position.set(x, y, z + 1); scene.add(glow);
+}
+function normalizeModel(root, targetHeight) {
+  root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3(); bounds.getSize(size);
+  if (!Number.isFinite(size.y) || size.y < 0.05) throw new Error("Model has no usable height");
+  root.scale.multiplyScalar(targetHeight / size.y);
+  root.updateMatrixWorld(true);
+  const scaled = new THREE.Box3().setFromObject(root);
+  root.position.y -= scaled.min.y;
+  root.updateMatrixWorld(true);
+  return new THREE.Box3().setFromObject(root);
+}
+async function addBuilding(scene, physics, spec, name, targetHeight) {
+  const gltf = await loadGLB(name);
+  const root = gltf.scene;
+  const bounds = normalizeModel(root, targetHeight);
+  root.position.x = spec.x; root.position.z = spec.z; root.rotation.y = spec.yaw || 0;
+  root.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true; child.receiveShadow = true;
+      if (child.material) child.material = child.material.clone();
+    }
+  });
+  scene.add(root);
+  const size = new THREE.Vector3(); bounds.getSize(size);
+  addStaticBuildingBox(physics, spec.x, spec.z, spec.width || Math.max(8, size.x * 0.9),
+    spec.depth || Math.max(8, size.z * 0.9), Math.max(targetHeight, size.y), spec.yaw || 0);
+  return root;
+}
+async function addInstancedPalms(scene, placements) {
+  const gltf = await loadGLB("palm-tree.glb");
+  const root = gltf.scene; root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3(); bounds.getSize(size);
+  const factor = 8.5 / Math.max(0.1, size.y);
+  const normalize = new THREE.Matrix4().makeScale(factor, factor, factor)
+    .multiply(new THREE.Matrix4().makeTranslation(0, -bounds.min.y, 0));
+  const instances = [];
+  root.traverse((child) => {
+    if (!child.isMesh || !child.geometry || !child.material) return;
+    const geometry = child.geometry.clone();
+    geometry.applyMatrix4(normalize.clone().multiply(child.matrixWorld));
+    const mesh = new THREE.InstancedMesh(geometry, child.material.clone(), placements.length);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    placements.forEach((p, index) => {
+      dummy.position.set(p.x, 0, p.z); dummy.rotation.y = p.yaw || 0;
+      dummy.scale.setScalar(p.scale || 1); dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true; scene.add(mesh); instances.push(mesh);
+  });
+  return instances;
+}
+function addStreetFurniture(scene, lamps) {
+  for (let x = -78; x <= 82; x += 32) {
+    makeLamp(scene, x, -12.1, lamps);
+    makeLamp(scene, x + 16, 12.1, lamps);
+  }
+  addNeon(scene, -30, 10.4, -22.5, "OCEAN");
+  addNeon(scene, 31, 11.4, 22.5, "MOTEL");
+  const bollardMat = new THREE.MeshStandardMaterial({ color: 0x555e5b, metalness: 0.68, roughness: 0.4 });
+  for (let x = -82; x <= 82; x += 4) for (const z of [-10.2, 10.2]) {
+    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.82, 10), bollardMat);
+    bollard.position.set(x, 0.41, z); bollard.castShadow = true; scene.add(bollard);
+  }
+}
+function addEvidence(scene, specs) {
+  return specs.map((spec, index) => {
+    const group = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.08, 20),
+      new THREE.MeshStandardMaterial({ color: 0x101c20, metalness: 0.58, roughness: 0.4 }));
+    base.position.y = 0.04; group.add(base);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.025, 8, 32),
+      new THREE.MeshBasicMaterial({ color: index === 0 ? 0xe9bd77 : 0x6ad7d0, toneMapped: false }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.2; group.add(ring);
+    const glyph = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0),
+      new THREE.MeshStandardMaterial({ color: 0xe8c58f, emissive: 0x5b2f0b, emissiveIntensity: 0.5, metalness: 0.6 }));
+    glyph.position.y = 0.5; group.add(glyph);
+    group.position.set(spec.x, 0, spec.z); scene.add(group);
+    return { group, spec, index, collected: false };
+  });
+}
+
+export async function createWorld(scene, physics, onStatus) {
+  onStatus("South Beach street grid and PBR surfaces…");
+  const asphalt = loadPbr("asphalt", 14, 9);
+  const concrete = loadPbr("concrete", 8, 7);
+  const asphaltMaterial = new THREE.MeshStandardMaterial({
+    map: asphalt.color, normalMap: asphalt.normal, roughnessMap: asphalt.roughness,
+    aoMap: asphalt.ao, roughness: 0.72, metalness: 0.03, color: 0x92999a
+  });
+  const concreteMaterial = new THREE.MeshStandardMaterial({
+    map: concrete.color, normalMap: concrete.normal, roughnessMap: concrete.roughness,
+    aoMap: concrete.ao, roughness: 0.86, metalness: 0.0, color: 0xb1ada3
+  });
+  const roadGeometry = new THREE.PlaneGeometry(210, 19);
+  roadGeometry.setAttribute("uv2", roadGeometry.attributes.uv.clone());
+  const road = new THREE.Mesh(roadGeometry, asphaltMaterial);
+  road.rotation.x = -Math.PI / 2; road.position.y = 0.005; road.receiveShadow = true; scene.add(road);
+  const sidewalkGeometry = new THREE.PlaneGeometry(210, 8);
+  sidewalkGeometry.setAttribute("uv2", sidewalkGeometry.attributes.uv.clone());
+  const sidewalkNorth = new THREE.Mesh(sidewalkGeometry, concreteMaterial);
+  sidewalkNorth.rotation.x = -Math.PI / 2; sidewalkNorth.position.set(0, 0.02, -13.5);
+  sidewalkNorth.receiveShadow = true; scene.add(sidewalkNorth);
+  const sidewalkSouth = sidewalkNorth.clone(); sidewalkSouth.position.z = 13.5; scene.add(sidewalkSouth);
+  addGround(physics, 220, 100, 0);
+
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0xaaa79f, roughness: 0.9 });
+  for (const z of [-9.65, 9.65]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(210, 0.24, 0.32), curbMat);
+    curb.position.set(0, 0.12, z); curb.castShadow = true; curb.receiveShadow = true; scene.add(curb);
+    for (let x = -100; x < 100; x += 2.2) {
+      const joint = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 7.2),
+        new THREE.MeshStandardMaterial({ color: 0x797c78, roughness: 1 }));
+      joint.position.set(x, 0.035, z < 0 ? -13.5 : 13.5); scene.add(joint);
+    }
+  }
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0xd9d1b6, roughness: 0.85 });
+  for (let x = -98; x < 100; x += 8) addRoadMark(scene, x, 0, 3.4, 0.12, lineMat);
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xd9ad49, roughness: 0.82 });
+  addRoadMark(scene, 0, -0.18, 210, 0.07, yellow);
+  addRoadMark(scene, 0, 0.18, 210, 0.07, yellow);
+  for (let i = 0; i < 8; i++) addRoadMark(scene, 86 + i * 1.1, -9.3, 0.72, 2.2, lineMat);
+
+  onStatus("Licensed Art Deco GLB architecture loading…");
+  const buildings = [
+    { x: -78, z: -28, name: "art-deco-apartment-building.glb", h: 24, w: 18, d: 12, yaw: 0 },
+    { x: -45, z: -31, name: "art-deco-house.glb", h: 15, w: 17, d: 13, yaw: Math.PI },
+    { x: -10, z: -30, name: "art-deco-apartment-building.glb", h: 28, w: 19, d: 13, yaw: 0 },
+    { x: 29, z: -32, name: "art-deco-house.glb", h: 16, w: 16, d: 13, yaw: Math.PI },
+    { x: 69, z: -34, name: "art-deco-skyscraper.glb", h: 62, w: 21, d: 17, yaw: 0 },
+    { x: -66, z: 31, name: "art-deco-house.glb", h: 16, w: 16, d: 12, yaw: Math.PI },
+    { x: -31, z: 30, name: "art-deco-apartment-building.glb", h: 26, w: 19, d: 14, yaw: 0 },
+    { x: 8, z: 31, name: "art-deco-house.glb", h: 15, w: 16, d: 12, yaw: Math.PI },
+    { x: 43, z: 32, name: "art-deco-apartment-building.glb", h: 30, w: 20, d: 13, yaw: 0 }
+  ];
+  const buildingResults = await Promise.allSettled(buildings.map((spec) =>
+    addBuilding(scene, physics, spec, spec.name, spec.h)
+  ));
+  const buildingsLoaded = buildingResults.filter((r) => r.status === "fulfilled").length;
+  buildingResults.forEach((r) => { if (r.status === "rejected") console.warn("[building asset]", r.reason); });
+
+  onStatus("Instanced palm canopy and street furniture…");
+  const palmPositions = [];
+  for (let x = -88; x <= 88; x += 17) {
+    palmPositions.push({ x, z: -17.4, yaw: Math.PI });
+    palmPositions.push({ x: x + 8, z: 17.4, yaw: 0, scale: 0.92 });
+  }
+  let palmInstances = [];
+  try { palmInstances = await addInstancedPalms(scene, palmPositions); }
+  catch (error) { console.warn("[palm asset]", error); }
+  const lamps = [];
+  addStreetFurniture(scene, lamps);
+
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(120, 90),
+    new THREE.MeshPhysicalMaterial({ color: 0x163c4a, roughness: 0.24, metalness: 0.08, clearcoat: 0.62, clearcoatRoughness: 0.12 }));
+  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.14, -78); scene.add(sea);
+
+  onStatus("Vehicle and evidence objects…");
+  let vehicle = null;
+  let vehicleMesh = null;
+  try {
+    const carGltf = await loadGLB("realistic-modern-car.glb");
+    vehicleMesh = carGltf.scene;
+    normalizeModel(vehicleMesh, 1.55);
+    vehicleMesh.position.set(-8, 0, 5.4);
+    vehicleMesh.rotation.y = Math.PI;
+    vehicleMesh.traverse((child) => {
+      if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+    });
+    scene.add(vehicleMesh);
+    const bodyParts = createVehicleBody(physics, -8, 5.4);
+    vehicle = { ...bodyParts, mesh: vehicleMesh, yaw: Math.PI, speed: 0, length: 4.3 };
+  } catch (error) { console.warn("[vehicle asset]", error); }
+
+  const traffic = [];
+  if (vehicleMesh) for (let i = 0; i < 2; i++) {
+    const car = vehicleMesh.clone(true);
+    car.position.set(-75 + i * 82, 0, i === 0 ? -5.2 : 5.2);
+    car.rotation.y = i === 0 ? 0 : Math.PI;
+    scene.add(car);
+    traffic.push({ mesh: car, x: car.position.x, z: car.position.z, dir: i === 0 ? 1 : -1, phase: i * 0.45 });
+  }
+
+  const interactables = addEvidence(scene, [
+    { x: 14, z: 6.8, title: "Saltwater Photograph", description: "Sahilde ıslanmış bir fotoğraf. Köşesinde Solana Hotel mührü var." },
+    { x: 43, z: -6.8, title: "Recovered Camera Card", description: "Kırılmış güvenlik kamerasının kartı. Son kayıtta beyaz bir sedan görünüyor." },
+    { x: 83, z: 6.8, title: "The Room Key", description: "Anahtar kartın arkasında el yazısıyla 904 yazıyor." }
+  ]);
+
+  return {
+    playerSpawn: { x: -14, z: 7.5 },
+    vehicle, traffic, interactables, lamps, buildingsLoaded,
+    palmsLoaded: palmInstances.length > 0,
+    update(dt, elapsed) {
+      for (const car of traffic) {
+        car.x += car.dir * (2.4 + Math.sin(elapsed * 0.35 + car.phase) * 0.4) * dt;
+        if (car.x > 105) car.x = -105;
+        if (car.x < -105) car.x = 105;
+        car.mesh.position.x = car.x;
+      }
+    }
+  };
+}

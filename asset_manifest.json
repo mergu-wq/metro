@@ -1,34 +1,27 @@
 {
-  "project": "MIAMI: AFTER HOURS",
-  "type": "CesiumJS static web prototype",
-  "entrypoint": "index.html",
-  "dependencies": [
-    {
-      "name": "CesiumJS",
-      "version": "1.124",
-      "delivery": "CDN",
-      "url": "https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"
-    },
-    {
-      "name": "Esri World Imagery",
-      "delivery": "ArcGIS MapServer",
-      "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
-    },
-    {
-      "name": "Miami Beach Buildings3D_MiamiBeach",
-      "delivery": "ArcGIS I3S SceneServer",
-      "url": "https://services8.arcgis.com/aN6VbhGm9QnG1H62/arcgis/rest/services/City_of_Miami_Beach_Sea_Level_Rise_Freideriki_WSL1/SceneServer",
-      "dataVintage": 2015,
-      "notes": "LOD2-style building geometry derived from 2015 planimetric building data; not photorealistic facade scans."
-    }
+  "project": "MIAMI — After Hours",
+  "slice": "South Beach / Ocean Drive inspired fictional block",
+  "engine": "Three.js WebGLRenderer + Rapier 3D physics",
+  "assetPolicy": "Free assets only; downloaded during build when available",
+  "models": [
+    {"file":"art-deco-apartment-building.glb","source":"Mint free 3D models","license":"CC0","role":"Art Deco building shell"},
+    {"file":"art-deco-house.glb","source":"Mint free 3D models","license":"CC0","role":"Low-rise Art Deco building"},
+    {"file":"art-deco-skyscraper.glb","source":"Mint free 3D models","license":"CC0","role":"District skyline building"},
+    {"file":"palm-tree.glb","source":"Mint free 3D models","license":"CC0","role":"Instanced tropical vegetation"},
+    {"file":"realistic-modern-car.glb","source":"Mint free 3D models","license":"CC0","role":"Player vehicle and traffic"},
+    {"file":"walking-pedestrian-man.glb","source":"Mint free 3D models","license":"CC0","role":"Pedestrian visual (static mesh pending rigged animation) "}
   ],
-  "localAssets": [],
-  "userImportedFormats": [
-    ".glb",
-    ".gltf"
+  "materials": [
+    {"name":"Asphalt001_1K-JPG","source":"ambientCG","license":"CC0","maps":["Color","NormalGL","Roughness","AmbientOcclusion"]},
+    {"name":"Concrete047A_1K-JPG","source":"ambientCG","license":"CC0","maps":["Color","NormalGL","Roughness","AmbientOcclusion"]}
   ],
-  "build": {
-    "required": false,
-    "framework": "static HTML"
-  }
+  "runtimeDependencies": [
+    {"name":"Three.js","version":"0.180.0","delivery":"jsDelivr ESM"},
+    {"name":"Rapier 3D compat","version":"0.19.3","delivery":"jsDelivr ESM"}
+  ],
+  "notes": [
+    "The Miami layout is a small original gameplay slice, not a complete city-scale reconstruction.",
+    "The building and vehicle models are generic CC0 assets, not surveyed copies of named Miami properties.",
+    "If a third-party download endpoint is unavailable during deployment, its model is reported as missing; the project does not replace it with a fake cube."
+  ]
 }
