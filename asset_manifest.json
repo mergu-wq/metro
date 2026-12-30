@@ -2,7 +2,7 @@
   "project": "MIAMI — After Hours",
   "slice": "Expanded South Beach street district around Ocean Drive and 10th Street",
   "engine": "Three.js WebGLRenderer + Rapier 3D physics",
-  "assetPolicy": "Free assets only; pulled during Vercel build if upstream sources respond",
+  "assetPolicy": "Free assets only; downloaded during local, GitHub Actions or Vercel builds when upstream sources respond",
   "models": [
     {
       "file": "art-deco-apartment-building.glb",
