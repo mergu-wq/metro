@@ -732,6 +732,7 @@ function createLod2Geometry(positions, uvs, colors = null) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("uv2", new THREE.Float32BufferAttribute(uvs, 2));
   if (colors?.length === positions.length) {
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   }
@@ -1018,6 +1019,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     const roofMaps = loadPbr("concrete", 1, 1);
     const roofMaterial = new THREE.MeshStandardMaterial({
       map: roofMaps.color, normalMap: roofMaps.normal, roughnessMap: roofMaps.roughness,
+      aoMap: roofMaps.ao, aoMapIntensity: 0.58,
       color: 0xc9c0b0, vertexColors: true, roughness: 0.9, metalness: 0.015,
       side: THREE.DoubleSide
     });
@@ -1975,6 +1977,8 @@ function addBeachFurniture(scene) {
 
 const ATLANTIC_WATER_VERTEX_SHADER = `
   uniform float uTime;
+  uniform float uStorm;
+  uniform vec2 uWind;
   varying vec3 vWorldPosition;
   varying vec3 vWorldNormal;
   varying vec2 vWaveUv;
@@ -1986,15 +1990,16 @@ const ATLANTIC_WATER_VERTEX_SHADER = `
   }
   void main() {
     vec3 displaced = position;
-    vec2 p = position.xy;
-    float t = uTime;
-    displaced.z += waveHeight(p, t);
-    float slopeX = cos(p.x * 0.055 + t * 0.62) * 0.055 * 0.18
+    float t = uTime * (1.0 + uStorm * 0.52);
+    vec2 p = position.xy - uWind * uTime * 0.045;
+    float stormGain = 1.0 + uStorm * 0.62;
+    displaced.z += waveHeight(p, t) * stormGain;
+    float slopeX = (cos(p.x * 0.055 + t * 0.62) * 0.055 * 0.18
       + cos((p.x + p.y) * 0.19 + t * 0.83) * 0.19 * 0.04
-      + cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.42 * 0.012;
-    float slopeY = cos(p.y * 0.11 - t * 0.48) * 0.11 * 0.085
+      + cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.42 * 0.012) * stormGain;
+    float slopeY = (cos(p.y * 0.11 - t * 0.48) * 0.11 * 0.085
       + cos((p.x + p.y) * 0.19 + t * 0.83) * 0.19 * 0.04
-      - cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.37 * 0.012;
+      - cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.37 * 0.012) * stormGain;
     vec3 localNormal = normalize(vec3(-slopeX, -slopeY, 1.0));
     vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
     vWorldPosition = worldPosition.xyz;
@@ -2008,6 +2013,7 @@ const ATLANTIC_WATER_FRAGMENT_SHADER = `
   uniform float uTime;
   uniform float uDay;
   uniform float uRain;
+  uniform float uStorm;
   uniform vec3 uSunDirection;
   varying vec3 vWorldPosition;
   varying vec3 vWorldNormal;
@@ -2028,12 +2034,14 @@ const ATLANTIC_WATER_FRAGMENT_SHADER = `
     vec3 reflectedSky = mix(vec3(0.012, 0.034, 0.068), vec3(0.34, 0.56, 0.65), uDay);
     color = mix(color, reflectedSky, fresnel * 0.48);
     float specularPower = mix(128.0, 28.0, uRain);
+    specularPower = mix(specularPower, 18.0, uStorm * 0.72);
     float specular = pow(max(dot(reflect(-sunDirection, normal), viewDirection), 0.0), specularPower);
     color += vec3(1.0, 0.77, 0.55) * specular * mix(0.22, 0.065, uRain) * mix(0.24, 1.0, uDay);
     float rippleLines = sin(vWorldPosition.x * 0.23 + vWorldPosition.z * 0.31 + uTime * 1.2);
     float microTexture = sin(vWorldPosition.x * 0.72 - vWorldPosition.z * 0.48 + uTime * 2.1);
     color += vec3(0.012, 0.027, 0.034) * rippleLines * 0.22;
     color += vec3(0.018, 0.033, 0.039) * microTexture * 0.08;
+    color += vec3(0.012, 0.028, 0.036) * sin(vWorldPosition.x * 0.095 - vWorldPosition.z * 0.12 + uTime * 2.7) * uStorm * 0.055;
     float shoreLine = 103.0 + sin(vWorldPosition.z * 0.055 + uTime * 0.56) * 1.1;
     float shoreDistance = abs(vWorldPosition.x - shoreLine);
     float shoreBand = 1.0 - smoothstep(0.28, 3.4, shoreDistance);
@@ -2076,6 +2084,8 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
       uTime: { value: 0 },
       uDay: { value: 0 },
       uRain: { value: 0 },
+      uStorm: { value: 0 },
+      uWind: { value: new THREE.Vector2(0.34, 0.16) },
       uSunDirection: { value: new THREE.Vector3(-76, 132, 104).normalize() }
     },
     vertexShader: ATLANTIC_WATER_VERTEX_SHADER,
@@ -2096,9 +2106,14 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
     update(elapsed) {
       waterMaterial.uniforms.uTime.value = elapsed;
     },
-    setEnvironment(isDay, isRain) {
+    setEnvironment(isDay, isRain, weather = "clear") {
+      const wind = weather === "storm" ? new THREE.Vector2(7.2, -3.1)
+        : weather === "rain" ? new THREE.Vector2(2.4, -0.7)
+          : weather === "mist" ? new THREE.Vector2(0.18, 0.12) : new THREE.Vector2(0.34, 0.16);
       waterMaterial.uniforms.uDay.value = isDay ? 1 : 0;
       waterMaterial.uniforms.uRain.value = isRain ? 1 : 0;
+      waterMaterial.uniforms.uStorm.value = weather === "storm" ? 1 : 0;
+      waterMaterial.uniforms.uWind.value.copy(wind);
     }
   };
 }
