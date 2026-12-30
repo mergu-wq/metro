@@ -80,21 +80,36 @@
       "source": "ambientCG",
       "license": "CC0",
       "technique": "Surface Photogrammetry",
-      "role": "Photogrammetry-derived Miami sidewalk and pedestrian paving PBR"
+      "role": "Photogrammetry-derived Miami sidewalk and pedestrian paving PBR",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
     },
     {
       "name": "Planks021_1K-JPG",
       "source": "ambientCG",
       "license": "CC0",
       "technique": "Surface Photogrammetry",
-      "role": "Weathered timber promenade and boardwalk PBR"
+      "role": "Weathered timber promenade and boardwalk PBR",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
     },
     {
       "name": "Ground055S_1K-JPG",
       "source": "ambientCG",
       "license": "CC0",
       "technique": "Surface Photogrammetry",
-      "role": "Beach sand PBR with fine surface relief"
+      "role": "Beach sand PBR with fine surface relief",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
     }
   ],
   "runtimeDependencies": [
