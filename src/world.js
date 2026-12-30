@@ -91,7 +91,10 @@ async function addBuilding(scene, physics, spec, name, targetHeight) {
 }
 async function addInstancedPalms(scene, placements) {
   const gltf = await loadGLB("palm-tree.glb");
-  const root = gltf.scene; root.updateMatrixWorld(true);
+  const root = gltf.scene;
+  // Palm fronds are alpha-masked foliage, not glass; convert the existing GLB materials accordingly.
+  enhanceModelMaterials(root, "vegetation");
+  root.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(root);
   const size = new THREE.Vector3(); bounds.getSize(size);
   const factor = 8.5 / Math.max(0.1, size.y);
@@ -126,7 +129,7 @@ function addStreetFurniture(scene, lamps, metalMaterial) {
 
   const bollardCount = 84;
   const bollards = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.11, 0.13, 0.82, 10),
+    new THREE.CylinderGeometry(0.11, 0.13, 0.82, 20),
     new THREE.MeshStandardMaterial({ color: 0x555e5b, metalness: 0.68, roughness: 0.4 }),
     bollardCount
   );
@@ -556,22 +559,38 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
       }
     }
 
-    const frameQuads = [
-      [frameBounds[0], frameBounds[1], new THREE.Vector2(window.frameRight, window.bottom), new THREE.Vector2(window.frameLeft, window.bottom)],
-      [new THREE.Vector2(window.frameLeft, window.top), new THREE.Vector2(window.frameRight, window.top), frameBounds[2], frameBounds[3]],
-      [frameBounds[0], new THREE.Vector2(window.frameLeft, window.bottom), new THREE.Vector2(window.frameLeft, window.top), frameBounds[3]],
-      [new THREE.Vector2(window.right, window.bottom), frameBounds[1], frameBounds[2], new THREE.Vector2(window.right, window.top)]
-    ];
-    for (const quad of frameQuads) {
-      pushLod2DetailQuad(quad, planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.052);
-    }
-    const mullionHalf = 0.025;
-    pushLod2DetailQuad([
-      new THREE.Vector2(window.centerU - mullionHalf, window.bottom),
-      new THREE.Vector2(window.centerU + mullionHalf, window.bottom),
-      new THREE.Vector2(window.centerU + mullionHalf, window.top),
-      new THREE.Vector2(window.centerU - mullionHalf, window.top)
-    ], planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.054);
+    // Real depth, rather than flat painted borders: aluminium sections sit proud of the glazing.
+    const frameWidth = 0.068;
+    const frameDepth = 0.058;
+    const frameOffset = 0.052;
+    pushLod2FacadePrism(window.frameLeft, window.frameRight,
+      window.frameBottom, window.frameBottom + frameWidth,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth, frameOffset);
+    pushLod2FacadePrism(window.frameLeft, window.frameRight,
+      window.frameTop - frameWidth, window.frameTop,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth, frameOffset);
+    pushLod2FacadePrism(window.frameLeft, window.left,
+      window.bottom, window.top,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth, frameOffset);
+    pushLod2FacadePrism(window.right, window.frameRight,
+      window.bottom, window.top,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth, frameOffset);
+
+    // One vertical mullion and one transom divide the pane into believable glass units.
+    const mullionHalf = 0.022;
+    pushLod2FacadePrism(window.centerU - mullionHalf, window.centerU + mullionHalf,
+      window.bottom + 0.045, window.top - 0.045,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.052, 0.056);
+    const transom = window.bottom + (window.top - window.bottom) * 0.58;
+    pushLod2FacadePrism(window.left + 0.045, window.right - 0.045,
+      transom - 0.021, transom + 0.021,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.048, 0.056);
+
+    // A cast concrete sill gives the lower edge a real shadow line and drainage lip.
+    pushLod2FacadePrism(window.frameLeft - 0.035, window.frameRight + 0.035,
+      window.frameBottom - 0.145, window.frameBottom - 0.065,
+      planeOrigin, basisU, basisV, normal,
+      detailContext.awningPositions, detailContext.awningUvs, 0.17, 0.035);
 
     if (window.eyebrow && detailContext?.awningPositions) {
       pushLod2FacadePrism(
@@ -585,23 +604,22 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
     if (window.balcony && detailContext?.balconyPositions) {
       const left = window.left - 0.24, right = window.right + 0.24;
       const floor = window.bottom - 0.3;
+      const balconyProjection = window.balconyDepth || design?.balconyDepth || 0.78;
+      const railFront = Math.max(0.075, balconyProjection - 0.075);
+      // The cantilever is a concrete slab; only the guardrail occupies the outer edge.
       pushLod2FacadePrism(left, right, floor, floor + 0.14, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs,
-        window.balconyDepth || design?.balconyDepth || 0.86);
-      // Two horizontal rails plus regularly spaced vertical pickets form a continuous deck railing.
-      pushLod2FacadePrism(left, right, floor + 0.92, floor + 1.02, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs,
-        window.balconyDepth || design?.balconyDepth || 0.82);
-      pushLod2FacadePrism(left, right, floor + 0.22, floor + 0.28, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs,
-        window.balconyDepth || design?.balconyDepth || 0.8);
-      const postCount = Math.max(2, Math.floor((right - left) / 0.42));
+        detailContext.awningPositions, detailContext.awningUvs, balconyProjection, 0.035);
+      // Thin top / intermediate rails and pickets no longer inherit the slab's 80 cm projection.
+      pushLod2FacadePrism(left, right, floor + 0.92, floor + 0.98, planeOrigin, basisU, basisV, normal,
+        detailContext.balconyPositions, detailContext.balconyUvs, 0.055, railFront);
+      pushLod2FacadePrism(left, right, floor + 0.22, floor + 0.27, planeOrigin, basisU, basisV, normal,
+        detailContext.balconyPositions, detailContext.balconyUvs, 0.05, railFront);
+      const postCount = Math.max(3, Math.floor((right - left) / 0.42));
       for (let post = 0; post <= postCount; post++) {
         const center = left + (right - left) * (post / postCount);
-        pushLod2FacadePrism(center - 0.026, center + 0.026, floor + 0.24, floor + 0.97,
+        pushLod2FacadePrism(center - 0.019, center + 0.019, floor + 0.24, floor + 0.96,
           planeOrigin, basisU, basisV, normal,
-          detailContext.balconyPositions, detailContext.balconyUvs,
-          window.balconyDepth || design?.balconyDepth || 0.76);
+          detailContext.balconyPositions, detailContext.balconyUvs, 0.042, railFront + 0.006);
       }
       // Tempered glass infill sits inside the existing rail frame and keeps the original balcony geometry.
       const glassPanel = [
@@ -611,7 +629,8 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
         new THREE.Vector2(left + 0.075, floor + 0.88)
       ];
       pushLod2DetailQuad(glassPanel, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyGlassPositions, detailContext.balconyGlassUvs, 0.32);
+        detailContext.balconyGlassPositions, detailContext.balconyGlassUvs,
+        Math.max(0.09, balconyProjection - 0.13));
     }
 
     // A recessed transom / paired-door treatment differentiates Ocean Drive hotel and retail ground floors.
@@ -989,16 +1008,16 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   const detailLodChunks = [];
   const litWindowMeshes = [];
   const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x718c9a, metalness: 0.025, roughness: 0.145,
-    clearcoat: 1.0, clearcoatRoughness: 0.075, ior: 1.48,
-    reflectivity: 0.92, envMapIntensity: 1.72,
-    emissive: 0x04101a, emissiveIntensity: 0.035,
+    color: 0x65777d, metalness: 0.015, roughness: 0.235,
+    clearcoat: 0.72, clearcoatRoughness: 0.16, ior: 1.48,
+    reflectivity: 0.78, envMapIntensity: 1.22,
+    emissive: 0x03090d, emissiveIntensity: 0.018,
     side: THREE.DoubleSide
   });
   enhancePhotorealMaterial(glassMaterial, { kind: "glass", environmentIntensity: 1.72 });
   const trimMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0xb9a17f, metalness: 0.76, roughness: 0.34,
-    clearcoat: 0.48, clearcoatRoughness: 0.24, side: THREE.DoubleSide, envMapIntensity: 1.24
+    color: 0x747c79, metalness: 0.56, roughness: 0.46,
+    clearcoat: 0.28, clearcoatRoughness: 0.34, side: THREE.DoubleSide, envMapIntensity: 1.02
   });
   enhancePhotorealMaterial(trimMaterial, { kind: "metal", environmentIntensity: 1.24 });
   const awningMaterial = new THREE.MeshPhysicalMaterial({
@@ -1007,8 +1026,8 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   });
   enhancePhotorealMaterial(awningMaterial, { kind: "facade", environmentIntensity: 0.78 });
   const balconyMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x46565b, metalness: 0.82, roughness: 0.32,
-    clearcoat: 0.48, clearcoatRoughness: 0.2, side: THREE.DoubleSide, envMapIntensity: 1.32
+    color: 0x4e5958, metalness: 0.66, roughness: 0.43,
+    clearcoat: 0.3, clearcoatRoughness: 0.32, side: THREE.DoubleSide, envMapIntensity: 1.05
   });
   enhancePhotorealMaterial(balconyMaterial, { kind: "metal", environmentIntensity: 1.32 });
   const detailMaterial = new THREE.MeshPhysicalMaterial({
@@ -1017,9 +1036,9 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   });
   enhancePhotorealMaterial(detailMaterial, { kind: "facade", environmentIntensity: 0.78 });
   const balconyGlassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x88adb5, metalness: 0.015, roughness: 0.13, ior: 1.48,
-    clearcoat: 1.0, clearcoatRoughness: 0.075, envMapIntensity: 1.62,
-    transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide
+    color: 0x7b9295, metalness: 0.01, roughness: 0.2, ior: 1.48,
+    clearcoat: 0.68, clearcoatRoughness: 0.17, envMapIntensity: 1.2,
+    transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide
   });
   enhancePhotorealMaterial(balconyGlassMaterial, { kind: "glass", environmentIntensity: 1.62 });
   for (const [key, chunk] of detailChunks) {
@@ -1053,8 +1072,8 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     if (chunk.litWindowPositions.length) {
       const glowGeometry = createLod2Geometry(chunk.litWindowPositions, chunk.litWindowUvs, chunk.litWindowColors);
       const glowMaterial = new THREE.MeshBasicMaterial({
-        color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.74,
-        toneMapped: false, depthWrite: false, side: THREE.DoubleSide
+        color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.5,
+        toneMapped: true, depthWrite: false, side: THREE.DoubleSide
       });
       const glow = new THREE.Mesh(glowGeometry, glowMaterial);
       glow.name = "Batched warm interior light visible through selected hotel windows";
@@ -1287,10 +1306,12 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniq
   addStaticTrimesh(physics, merged);
 
   const facadeMaps = loadPbr("facade", 1, 1);
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     map: facadeMaps.color, normalMap: facadeMaps.normal, roughnessMap: facadeMaps.roughness,
-    vertexColors: true, roughness: 0.82, metalness: 0.02
+    vertexColors: true, roughness: 0.88, metalness: 0.006,
+    clearcoat: 0.025, clearcoatRoughness: 0.9, envMapIntensity: 0.48
   });
+  enhancePhotorealMaterial(material, { kind: "facade", environmentIntensity: 0.48 });
   const buildings = new THREE.Mesh(merged, material);
   buildings.castShadow = true;
   buildings.receiveShadow = true;
@@ -1841,8 +1862,11 @@ function addOSMBlockGeometry(scene, urbanContext, sidewalkMaterial) {
   const greenMaterial = new THREE.MeshStandardMaterial({
     color: 0x59774e, roughness: 0.98, metalness: 0
   });
-  const shrubMaterial = new THREE.MeshStandardMaterial({ color: 0x3d6645, roughness: 0.96 });
-  const shrubGeometry = new THREE.SphereGeometry(0.42, 9, 7);
+  const shrubMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x3d6042, roughness: 0.96, metalness: 0, sheen: 0.18, sheenRoughness: 0.94
+  });
+  enhancePhotorealMaterial(shrubMaterial, { kind: "vegetation", environmentIntensity: 0.24 });
+  const shrubGeometry = createSeaGrapeClusterGeometry();
   const openSpaceGeometries = [];
   const shrubPlacements = [];
   let openSpaceCount = 0;
@@ -1892,7 +1916,7 @@ function addOSMBlockGeometry(scene, urbanContext, sidewalkMaterial) {
     const shrubs = new THREE.InstancedMesh(shrubGeometry, shrubMaterial, shrubPlacements.length);
     const dummy = new THREE.Object3D();
     shrubPlacements.forEach((placement, index) => {
-      dummy.position.set(placement.x, 0.34, placement.z);
+      dummy.position.set(placement.x, 0.035, placement.z);
       dummy.rotation.y = placement.yaw;
       dummy.scale.set(placement.sx, placement.sy, placement.sz);
       dummy.updateMatrix(); shrubs.setMatrixAt(index, dummy.matrix);
@@ -1949,18 +1973,85 @@ function addBeachTower(scene, x, z, number) {
   tower.position.set(x, 0, z); scene.add(tower);
 }
 
+function createGrassTuftGeometry() {
+  const positions = [], colors = [], uvs = [], indices = [];
+  const bladeCount = 7, segments = 4;
+  const rootColor = new THREE.Color(0x344b2c);
+  const tipColor = new THREE.Color(0x8d9d5e);
+  for (let blade = 0; blade < bladeCount; blade++) {
+    const angle = (blade / bladeCount) * Math.PI * 2 + (blade % 2) * 0.19;
+    const directionX = Math.cos(angle), directionZ = Math.sin(angle);
+    const sideX = -directionZ, sideZ = directionX;
+    const height = 0.24 + (blade % 4) * 0.055;
+    const width = 0.024 + (blade % 3) * 0.006;
+    const bend = 0.035 + (blade % 3) * 0.018;
+    const firstVertex = positions.length / 3;
+    for (let segment = 0; segment <= segments; segment++) {
+      const t = segment / segments;
+      const centerX = directionX * bend * t * t;
+      const centerZ = directionZ * bend * t * t;
+      const halfWidth = width * Math.pow(1 - t, 0.82);
+      const y = height * t;
+      const left = [centerX - sideX * halfWidth, y, centerZ - sideZ * halfWidth];
+      const right = [centerX + sideX * halfWidth, y, centerZ + sideZ * halfWidth];
+      positions.push(...left, ...right);
+      const shade = rootColor.clone().lerp(tipColor, t * 0.82);
+      colors.push(shade.r, shade.g, shade.b, shade.r * 0.98, shade.g * 1.015, shade.b * 0.98);
+      uvs.push(0, t, 1, t);
+      if (segment < segments) {
+        const a = firstVertex + segment * 2;
+        const b = a + 1, c = a + 3, d = a + 2;
+        indices.push(a, b, c, a, c, d);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function createSeaGrapeClusterGeometry() {
+  const lobes = [
+    { x: 0, y: 0.35, z: 0, sx: 0.58, sy: 0.52, sz: 0.56 },
+    { x: -0.3, y: 0.27, z: 0.02, sx: 0.43, sy: 0.42, sz: 0.46 },
+    { x: 0.29, y: 0.29, z: -0.04, sx: 0.45, sy: 0.44, sz: 0.44 },
+    { x: 0.02, y: 0.49, z: 0.29, sx: 0.44, sy: 0.4, sz: 0.42 },
+    { x: -0.04, y: 0.48, z: -0.29, sx: 0.46, sy: 0.42, sz: 0.43 }
+  ];
+  const parts = lobes.map((lobe) => {
+    const geometry = new THREE.SphereGeometry(0.48, 12, 8);
+    geometry.scale(lobe.sx, lobe.sy, lobe.sz);
+    geometry.translate(lobe.x, lobe.y, lobe.z);
+    geometry.computeVertexNormals();
+    return geometry;
+  });
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((geometry) => geometry.dispose());
+  if (!merged) throw new Error("Sea-grape cluster geometry could not be merged");
+  merged.computeBoundingSphere();
+  return merged;
+}
+
 function addLummusPark(scene) {
-  const lawnMaterial = new THREE.MeshStandardMaterial({ color: 0x56734a, roughness: 0.98 });
+  const lawnMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x506b43, roughness: 0.99, metalness: 0, clearcoat: 0
+  });
+  enhancePhotorealMaterial(lawnMaterial, { kind: "vegetation", environmentIntensity: 0.18 });
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(19, 650), lawnMaterial);
   lawn.rotation.x = -Math.PI / 2; lawn.position.set(18.5, 0.008, 0);
   lawn.receiveShadow = true; lawn.name = "Lummus Park coastal lawn"; scene.add(lawn);
 
-  const bladeA = new THREE.PlaneGeometry(0.14, 0.42);
-  bladeA.translate(0, 0.21, 0);
-  const bladeB = bladeA.clone(); bladeB.rotateY(Math.PI / 2);
-  const blades = mergeGeometries([bladeA, bladeB], false);
-  const grass = new THREE.InstancedMesh(blades,
-    new THREE.MeshStandardMaterial({ color: 0x78945e, roughness: 1, side: THREE.DoubleSide }), 1120);
+  const blades = createGrassTuftGeometry();
+  const grassMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide
+  });
+  enhancePhotorealMaterial(grassMaterial, { kind: "vegetation", environmentIntensity: 0.12 });
+  const grass = new THREE.InstancedMesh(blades, grassMaterial, 1120);
   grass.name = "Instanced Lummus Park grass tufts";
   const dummy = new THREE.Object3D();
   let seed = 214748;
@@ -1975,12 +2066,15 @@ function addLummusPark(scene) {
   grass.instanceMatrix.needsUpdate = true; grass.castShadow = false; grass.receiveShadow = true;
   scene.add(grass);
 
-  const shrubGeometry = new THREE.SphereGeometry(0.62, 8, 6);
-  const shrubs = new THREE.InstancedMesh(shrubGeometry,
-    new THREE.MeshStandardMaterial({ color: 0x3f6546, roughness: 0.96 }), 92);
+  const shrubGeometry = createSeaGrapeClusterGeometry();
+  const parkShrubMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x3e6042, roughness: 0.96, metalness: 0, sheen: 0.2, sheenRoughness: 0.94
+  });
+  enhancePhotorealMaterial(parkShrubMaterial, { kind: "vegetation", environmentIntensity: 0.22 });
+  const shrubs = new THREE.InstancedMesh(shrubGeometry, parkShrubMaterial, 92);
   for (let index = 0; index < shrubs.count; index++) {
     const z = -313 + index * 6.85;
-    dummy.position.set(25.2 + random() * 1.0, 0.42, z);
+    dummy.position.set(25.2 + random() * 1.0, 0.015, z);
     dummy.scale.set(1.1 + random() * 0.6, 0.72 + random() * 0.35, 0.72 + random() * 0.3);
     dummy.rotation.y = random() * Math.PI;
     dummy.updateMatrix(); shrubs.setMatrixAt(index, dummy.matrix);
@@ -1992,17 +2086,22 @@ function addLummusPark(scene) {
 function addBeachFurniture(scene) {
   const umbrellaCount = 24;
   const chairCount = umbrellaCount * 2;
-  const poleMaterial = new THREE.MeshStandardMaterial({ color: 0xe7ddc8, roughness: 0.8 });
-  const chairMaterial = new THREE.MeshStandardMaterial({ color: 0xd8dfd8, roughness: 0.74 });
+  const poleMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xd2c9b9, metalness: 0.58, roughness: 0.48, clearcoat: 0.18
+  });
+  const chairMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xc8c9c1, roughness: 0.86, metalness: 0.015, sheen: 0.22, sheenRoughness: 0.88
+  });
   const umbrellaColors = [0xe8d1ae, 0x327b7a, 0xc96e5e, 0xf0e8d5];
   const poles = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.035, 0.045, 2.05, 8, 2), poleMaterial, umbrellaCount
   );
-  const canopyMaterial = new THREE.MeshStandardMaterial({
-    color: 0xffffff, roughness: 0.76, side: THREE.DoubleSide
+  const canopyMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, roughness: 0.88, metalness: 0, sheen: 0.3,
+    sheenRoughness: 0.9, side: THREE.DoubleSide
   });
   const canopies = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1.65, 0.48, 12, 2), canopyMaterial, umbrellaCount
+    new THREE.ConeGeometry(1.65, 0.48, 32, 6), canopyMaterial, umbrellaCount
   );
   const beds = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.72, 0.1, 1.72), chairMaterial, chairCount
