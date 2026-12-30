@@ -1185,7 +1185,9 @@ export async function createWorld(scene, physics, onStatus) {
   sidewalkNorth.receiveShadow = true; fallbackStreetGroup.add(sidewalkNorth);
   const sidewalkSouth = sidewalkNorth.clone(); sidewalkSouth.position.z = 13.5;
   fallbackStreetGroup.add(sidewalkSouth);
-  addGround(physics, 520, 380, 0);
+  addGround(physics, 368, 380, 0, -78, 0);
+  // Stop cars and the first-person capsule at the Atlantic waterline instead of walking on the sea plane.
+  addStaticBuildingBox(physics, 106, 0, 2, 390, 10);
 
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xaaa79f, roughness: 0.9 });
   for (const z of [-10.15, 10.15]) {
