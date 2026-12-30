@@ -66,10 +66,11 @@ Original game code in this repository is maintained for the MIAMI — After Hour
 
 ## Miami-Dade County surveyed pavement-edge linework
 
-- Source: Miami-Dade County Information Technology Department, Rickenbacker_Linework_08222025, FeatureServer layer 0: https://services.arcgis.com/0hWR1h1PHFoPztOo/ArcGIS/rest/services/Rickenbacker_Linework_08222025/FeatureServer/0
-- The county describes this as edge-of-pavement planimetric linework updated against 2022 orthophotography. Its line features trace the actual outline of publicly travelled paved streets, including paved shoulders; the service metadata records a September 9, 2025 data edit.
-- The game queries only the "Edge of Pavement" line type over the same 900m × 700m projected South Beach window, requests WGS84 GeoJSON, and spatially matches parallel outlines to the existing county street centreline paths. When both sides can be matched, the rendered asphalt ribbon and each sidewalk offset use the measured left/right widths; unmatched or incomplete stretches retain the previous conservative centreline-derived width.
-- The source is planimetric linework from 2022 orthophotography, not a current lidar curb-height survey. Sidewalk surface widths remain game-side offsets beyond the mapped pavement boundary.
+- Primary South Beach source: Miami-Dade County Information Technology Department, MD_Emaps / EdgeOfPavement, MapServer layer 104: https://gisweb.miamidade.gov/ArcGIS/rest/services/MD_Emaps/MapServer/104
+- The county describes this planimetric layer as the outline of publicly travelled streets and roads, including paved shoulders. It was updated inside the Urban Development Boundary from 2013 orthophotography and outside it from 2012 orthophotography; the layer metadata records the 2014-03 production update.
+- The build first checks the newer Rickenbacker_Linework_08222025 Edge of Pavement candidate (FeatureServer layer 0). Its live published extent did not intersect the South Beach game window, so that candidate returned no features there; the build then queries the county-wide MD_Emaps layer 104.
+- Retrieved features are clipped to the shared 900m × 700m projected South Beach window, returned as WGS84 GeoJSON, and direction-matched to the county street centreline paths. When both sides have adequate samples, the asphalt ribbon and side-specific sidewalk offsets use the measured left/right pavement distances; unmatched stretches retain the conservative centreline-width fallback.
+- These are planimetric pavement outlines, not a current lidar curb-height survey. Sidewalk surface widths remain game-side offsets beyond the mapped pavement boundary.
 - Attribution: Miami-Dade County Information Technology Department.
 
 ## Miami-Dade County street centerlines
