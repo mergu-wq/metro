@@ -228,7 +228,7 @@ export function enhancePhotorealMaterial(material, {
     shader.uniforms.uMiamiWetness = { value: state.wetness };
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
-      "#include <common>\\n" + COMMON_GLSL
+      "#include <common>\n" + COMMON_GLSL
     );
     shader.vertexShader = shader.vertexShader.replace(
       "#include <worldpos_vertex>",
@@ -243,7 +243,7 @@ export function enhancePhotorealMaterial(material, {
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <common>",
-      "#include <common>\\n" + COMMON_GLSL
+      "#include <common>\n" + COMMON_GLSL
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
