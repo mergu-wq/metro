@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { inflateSync, inflateRawSync, unzipSync } from "node:zlib";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-lod2-buildings.geojson");
@@ -7,6 +8,28 @@ const endpoint = "https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/servi
 const mapOrigin = { longitude: -80.13053, latitude: 25.78050 };
 const envelope = {"xmin":-8920195.79659513,"ymin":2971866.2293168344,"xmax":-8919983.79659513,"ymax":2971974.2293168344,"spatialReference":{"wkid":102100}};
 const pageSize = 500;
+
+function decodeBinaryPatches(binaryPatches) {
+  if (typeof binaryPatches !== "string" || !binaryPatches.length) {
+    throw new Error("MultiPatch geometry has no binaryPatches payload");
+  }
+  const encoded = Buffer.from(binaryPatches, "base64");
+  const diagnostics = [];
+  for (const offset of [0, 4, 8, 12, 16, 20, 24, 28, 32]) {
+    if (offset >= encoded.length) continue;
+    for (const [name, decoder] of [["zlib", inflateSync], ["raw-deflate", inflateRawSync], ["zip", unzipSync]]) {
+      try {
+        const decoded = decoder(encoded.subarray(offset));
+        const shapeType = decoded.length >= 4 ? decoded.readInt32LE(0) : -1;
+        diagnostics.push({ offset, decoder: name, length: decoded.length, firstBytes: decoded.subarray(0, 24).toString("hex"), shapeType });
+        if (shapeType === 31) return { bytes: decoded, offset, decoder: name, diagnostics };
+      } catch (error) {
+        diagnostics.push({ offset, decoder: name, error: error.code || error.message });
+      }
+    }
+  }
+  throw new Error("Could not decode binaryPatches as a compressed ESRI MultiPatch record: " + JSON.stringify(diagnostics.slice(0, 18)));
+}
 
 function asPoint(value) {
   if (Array.isArray(value) && value.length >= 3 &&
@@ -134,12 +157,16 @@ try {
         "; sample geometry="+JSON.stringify(first.geometry||{}).slice(0,700));
     }
     for(const raw of page.features) {
+      if (raw.geometry?.binaryPatches) {
+        const decoded = decodeBinaryPatches(raw.geometry.binaryPatches);
+        console.log("[Miami LOD2 binary] id=" + (raw.attributes?.OBJECTID ?? "n/a") +
+          "; decode=" + decoded.decoder + "; offset=" + decoded.offset +
+          "; bytes=" + decoded.bytes.length + "; prefix=" + decoded.bytes.subarray(0, 48).toString("hex"));
+      } else {
+        console.log("[Miami LOD2 binary] geometry has no binaryPatches key: " + JSON.stringify(Object.keys(raw.geometry || {})));
+      }
       const geometry=multiPatchToGeoJson(raw.geometry);
-      if(geometry) converted.push({
-        type:"Feature",
-        properties:raw.attributes||raw.properties||{},
-        geometry
-      });
+      if(geometry) converted.push({ type:"Feature", properties:raw.attributes||raw.properties||{}, geometry });
     }
     exceeded=Boolean(page.exceededTransferLimit);
     lastPageCount=page.features.length;offset+=lastPageCount;pageCount++;
