@@ -7,9 +7,12 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 - First-person WASD movement, mouse look, sprint, crouch, jump and pointer-lock handling.
 - Rapier 3D dynamic capsule player body, ray-cast ground probing, fixed 60 Hz physics stepping, static building collision volumes and a drivable rigid-body car.
 - An expanded South Beach district built around Miami-Dade County street centerlines: asphalt road ribbons, offset sidewalks, pedestrian crossings, street-name signs, lamps, tropical planting and a longer Atlantic promenade.
-- Expanded county LOD2 building shells and 2018 footprint gap-fill from the wider South Beach query window, with split roof / facade PBR, batched glazing and Art Deco trim, CC0 fallback models, palm-tree instancing and a GLB vehicle.
+- Expanded county LOD2 building shells and 2018 footprint gap-fill, enriched by spatially matched Miami Beach parcel, historic-site, historic-district and OpenStreetMap metadata.
+- Hotel / Tropical Deco / commercial / residential / Streamline facade profiles with batched glazing, projecting concrete eyebrows, selected balcony slabs and railings, ground-floor entrance frames, historic property names and restrained nautical portholes.
+- Rooftop HVAC/service units batched as InstancedMesh, with mapped hotel and shop frontage metadata rather than invented brand signage.
 - Dedicated ambientCG PBR surfaces for asphalt, concrete, photogrammetry paving stones, weathered timber boardwalk and beach sand; color, normal and roughness maps respond to the scene lighting.
 - A Lummus Park coastal verge with instanced grass / sea-grape planting, Ocean Drive cafe parasols and seating, curbside parked vehicles, double-yellow centre marking and calibrated street lamps.
+- OpenStreetMap block passages, service alleys and mapped pocket-garden / green-space geometry, plus visible attribution to Miami-Dade County, City of Miami Beach and OpenStreetMap contributors.
 - Atmospheric procedural Miami sky for daytime, night stars and moon, restrained bloom, calibrated key / fill lighting, rain-driven surface wetness, fog, rain particles and planar puddle reflection.
 - Five-step investigation arc with five individually modeled evidence props: a photograph, camera memory card, hotel keycard, harbor ledger and voice recorder.
 - A persistent case journal (J) that records recovered evidence, reveals analysis notes, pauses player simulation while open and migrates existing three-clue v2 saves without discarding progress.
@@ -55,12 +58,12 @@ See CREDITS_AND_LICENSES.md and asset_manifest.json.
 
 This is an expanded playable vertical slice, not a completed photorealistic open-world game.
 
-- South Beach uses the county's real 2015 LOD2 MultiPatch buildings (LiDAR / county planimetric source, roof forms and Z geometry), then adds unmatched records from the county-wide 2018 footprint layer. Both coordinate systems are converted to the same local ground-metre frame, and 2D buildings already represented by 3D geometry are filtered using IDs and spatial overlap. Road centerlines now come from Miami-Dade GIS, but carriageway widths, offset sidewalks and crossings are reconstructed approximations because this source is a centerline layer rather than surveyed curb / pavement polygons. This is still a South Beach district slice, not a complete Miami city map, and there is no district streaming yet.
+- South Beach uses the county's real 2015 LOD2 MultiPatch buildings (LiDAR / county planimetric source, roof forms and Z geometry), then adds unmatched records from the county-wide 2018 footprint layer. City of Miami Beach parcel, historic-site and historic-district records and OSM building / venue tags are spatially matched to the LOD2 shells; they drive facade type, height / floor count, real property naming and block detail. OSM service lanes, pedestrian passages and mapped open spaces supplement the county street centerlines. These new details are rendered geometry, not a substitute for current high-density photo-textured building scans. Carriageway widths, offset sidewalks and crossings remain approximations because the county street source is a centerline layer rather than surveyed curb / pavement polygons. This is still a South Beach district slice, not a complete Miami city map, and there is no district streaming yet.
 - The Art Deco fallback models are generic CC0 models, not scans or exact reproductions of named Miami hotels. County LOD2 shells use a static Rapier triangle mesh derived from their real MultiPatch faces; 2D gap-fill buildings use a separate footprint-derived triangle mesh; fallback GLB buildings retain simplified box proxies.
 - The player uses a dynamic capsule with basic movement. There is no full animation rig, stair solver, advanced foot IK, or finished crouch collider resizing yet.
 - The vehicle is a rigid-body prototype with a simplified drive model, not a tire/suspension simulation.
 - The traffic route is a small prototype. There is no full traffic-light logic, pedestrian navigation, skeletal NPC animation, police AI, or crowd simulation.
-- SSAO, restrained bloom, procedural atmospheric sky, rain and roughness-based wet surfaces are implemented. The county source still provides LOD2 geometry rather than a fully textured photogrammetric city mesh; building facades use generic CC0 PBR plus procedural windows and trim, not real facade photographs. There is no verified free city-scale aerial mesh for this exact block, no full volumetric lighting, no production-grade LOD/occlusion streaming, and rain does not create physically simulated puddle accumulation.
+- SSAO, restrained bloom, procedural atmospheric sky, rain and roughness-based wet surfaces are implemented. The county source still provides LOD2 geometry rather than a fully textured photogrammetric city mesh; facade architecture is driven by real parcel / historic / OSM tags but its eyebrows, balconies, glazing, portholes and signage frames are game-generated geometry, not texture captures from those exact buildings. There is no verified free city-scale aerial mesh for this exact block, no full volumetric lighting, no production-grade LOD/occlusion streaming, and rain does not create physically simulated puddle accumulation.
 - No browser end-to-end acceptance test has yet certified every control on every device.
 
 Do not describe this repository state as complete. The next milestone should replace estimated road widths with surveyed pavement edges, add facade-quality architecture, rigged animated NPCs, robust mesh collision, vehicle handling and district chunk streaming.
@@ -99,3 +102,17 @@ The runtime builds continuous asphalt ribbons from those centerlines, offsets pa
 The Atlantic edge is also longer: a boardwalk, sand strip, animated low-amplitude water surface, shoreline foam, fourteen beach umbrella / lounger sets and two Miami-style lifeguard towers extend the beach scene. The added beach props and the road-width / sidewalk geometry are authored presentation assets; they are not claimed as source GIS features.
 
 Important data limitation: layer 26 supplies selected street centerlines, not measured curb-to-curb pavement edges or sidewalk polygons. Road widths and sidewalk offsets are therefore approximations. The county LOD2 buildings remain the geographically grounded 3D building source.
+
+
+## South Beach building and block detail — v0.8.0
+
+The county's actual LOD2 shell geometry remains the primary building shape. At build time, each building's local metre-space bounds are compared with:
+- City of Miami Beach Parcels (layer 6), including land-use description, year built and site address fields.
+- City of Miami Beach Historic Sites (layer 7) and Historic Districts (layer 8).
+- OpenStreetMap building outlines, hotel / shop / amenity tags, names, heights, floor counts, access lanes, pedestrian paths, entrances and mapped green-space polygons.
+
+Metadata is matched spatially to each LOD2 building rather than assigning a global style by street. The resulting profile selects hotel, commercial, Tropical Deco, residential or Streamline Moderne facade rhythms. The LOD2 walls receive additional geometry for hotel / retail entrance frames, glazing and mullions, projecting window eyebrows, selected balcony slabs and railings, floor bands, real mapped property-name plaques, selected nautical portholes, and rooftop HVAC equipment batched as instanced meshes. Where metadata is absent, the county's base building still renders without an invented hotel name.
+
+OpenStreetMap service alleys and pedestrian passages are reconstructed as ground ribbons; mapped pocket gardens and grass / scrub polygons add block-level green patches. Those OSM geometries are map data, while details such as shrubs are game-side scene dressing. Data credit is shown in the game; see [CREDITS_AND_LICENSES.md](CREDITS_AND_LICENSES.md).
+
+**Scope:** this is a significant facade and block-detail pass on the South Beach vertical slice. It does not turn 2015 LOD2 surfaces into true photographed building facades or a current city-scale photogrammetric scan. Real hotel textures and full block / district streaming remain future work.
