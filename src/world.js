@@ -1944,19 +1944,44 @@ export async function createWorld(scene, physics, onStatus) {
   addStaticBuildingBox(physics, 106, 0, 2, 660, 10);
 
   const curbMat = new THREE.MeshStandardMaterial({ color: 0xaaa79f, roughness: 0.9 });
+  const curbGeometry = new THREE.BoxGeometry(860, 0.24, 0.32);
   for (const z of [-10.15, 10.15]) {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(860, 0.24, 0.32), curbMat);
+    const curb = new THREE.Mesh(curbGeometry, curbMat);
     curb.position.set(0, 0.12, z); curb.castShadow = true; curb.receiveShadow = true;
     fallbackStreetGroup.add(curb);
+  }
+  const jointGeometry = new THREE.BoxGeometry(0.035, 0.012, 7.2);
+  const jointMaterial = new THREE.MeshStandardMaterial({ color: 0x797c78, roughness: 1 });
+  const jointCount = 2 * Math.ceil((858) / 2.2);
+  const joints = new THREE.InstancedMesh(jointGeometry, jointMaterial, jointCount);
+  const jointDummy = new THREE.Object3D();
+  let jointIndex = 0;
+  for (const z of [-13.5, 13.5]) {
     for (let x = -428; x < 430; x += 2.2) {
-      const joint = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.012, 7.2),
-        new THREE.MeshStandardMaterial({ color: 0x797c78, roughness: 1 }));
-      joint.position.set(x, 0.035, z < 0 ? -13.5 : 13.5);
-      fallbackStreetGroup.add(joint);
+      jointDummy.position.set(x, 0.035, z);
+      jointDummy.updateMatrix();
+      joints.setMatrixAt(jointIndex++, jointDummy.matrix);
     }
   }
+  joints.count = jointIndex;
+  joints.instanceMatrix.needsUpdate = true;
+  joints.receiveShadow = true;
+  fallbackStreetGroup.add(joints);
+
   const lineMat = new THREE.MeshStandardMaterial({ color: 0xd9d1b6, roughness: 0.85 });
-  for (let x = -428; x < 430; x += 8) addRoadMark(fallbackStreetGroup, x, 0, 3.4, 0.12, lineMat);
+  const dashGeometry = new THREE.BoxGeometry(3.4, 0.018, 0.12);
+  const dashCount = Math.ceil((858) / 8);
+  const dashes = new THREE.InstancedMesh(dashGeometry, lineMat, dashCount);
+  const dashDummy = new THREE.Object3D();
+  let dashIndex = 0;
+  for (let x = -428; x < 430; x += 8) {
+    dashDummy.position.set(x, 0.014, 0);
+    dashDummy.updateMatrix();
+    dashes.setMatrixAt(dashIndex++, dashDummy.matrix);
+  }
+  dashes.count = dashIndex;
+  dashes.instanceMatrix.needsUpdate = true;
+  fallbackStreetGroup.add(dashes);
   const yellow = new THREE.MeshStandardMaterial({ color: 0xd9ad49, roughness: 0.82 });
   addRoadMark(fallbackStreetGroup, 0, -0.18, 860, 0.07, yellow);
   addRoadMark(fallbackStreetGroup, 0, 0.18, 860, 0.07, yellow);
