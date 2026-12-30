@@ -1894,6 +1894,81 @@ function addBeachFurniture(scene) {
   addBeachTower(scene, 79, 285, 6);
 }
 
+const ATLANTIC_WATER_VERTEX_SHADER = `
+  uniform float uTime;
+  varying vec3 vWorldPosition;
+  varying vec3 vWorldNormal;
+  varying vec2 vWaveUv;
+  float waveHeight(vec2 p, float t) {
+    return sin(p.x * 0.055 + t * 0.62) * 0.18
+      + sin(p.y * 0.11 - t * 0.48) * 0.085
+      + sin((p.x + p.y) * 0.19 + t * 0.83) * 0.04
+      + sin(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.012;
+  }
+  void main() {
+    vec3 displaced = position;
+    vec2 p = position.xy;
+    float t = uTime;
+    displaced.z += waveHeight(p, t);
+    float slopeX = cos(p.x * 0.055 + t * 0.62) * 0.055 * 0.18
+      + cos((p.x + p.y) * 0.19 + t * 0.83) * 0.19 * 0.04
+      + cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.42 * 0.012;
+    float slopeY = cos(p.y * 0.11 - t * 0.48) * 0.11 * 0.085
+      + cos((p.x + p.y) * 0.19 + t * 0.83) * 0.19 * 0.04
+      - cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.37 * 0.012;
+    vec3 localNormal = normalize(vec3(-slopeX, -slopeY, 1.0));
+    vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
+    vWorldPosition = worldPosition.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * localNormal);
+    vWaveUv = p * 0.035;
+    gl_Position = projectionMatrix * viewMatrix * worldPosition;
+  }
+`;
+
+const ATLANTIC_WATER_FRAGMENT_SHADER = `
+  uniform float uTime;
+  uniform float uDay;
+  uniform float uRain;
+  uniform vec3 uSunDirection;
+  varying vec3 vWorldPosition;
+  varying vec3 vWorldNormal;
+  varying vec2 vWaveUv;
+  void main() {
+    vec3 normal = normalize(vWorldNormal);
+    vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
+    vec3 sunDirection = normalize(uSunDirection);
+    float depth = clamp((vWorldPosition.x - 103.0) / 540.0, 0.0, 1.0);
+    vec3 nightNear = vec3(0.008, 0.074, 0.102);
+    vec3 nightDeep = vec3(0.004, 0.025, 0.050);
+    vec3 dayNear = vec3(0.055, 0.285, 0.315);
+    vec3 dayDeep = vec3(0.012, 0.105, 0.175);
+    vec3 shallow = mix(nightNear, dayNear, uDay);
+    vec3 deep = mix(nightDeep, dayDeep, uDay);
+    vec3 color = mix(shallow, deep, smoothstep(0.02, 1.0, depth) * 0.88);
+    float fresnel = pow(1.0 - max(dot(normal, viewDirection), 0.0), 4.0);
+    vec3 reflectedSky = mix(vec3(0.012, 0.034, 0.068), vec3(0.34, 0.56, 0.65), uDay);
+    color = mix(color, reflectedSky, fresnel * 0.48);
+    float specularPower = mix(128.0, 28.0, uRain);
+    float specular = pow(max(dot(reflect(-sunDirection, normal), viewDirection), 0.0), specularPower);
+    color += vec3(1.0, 0.77, 0.55) * specular * mix(0.22, 0.065, uRain) * mix(0.24, 1.0, uDay);
+    float rippleLines = sin(vWorldPosition.x * 0.23 + vWorldPosition.z * 0.31 + uTime * 1.2);
+    float microTexture = sin(vWorldPosition.x * 0.72 - vWorldPosition.z * 0.48 + uTime * 2.1);
+    color += vec3(0.012, 0.027, 0.034) * rippleLines * 0.22;
+    color += vec3(0.018, 0.033, 0.039) * microTexture * 0.08;
+    float shoreLine = 103.0 + sin(vWorldPosition.z * 0.055 + uTime * 0.56) * 1.1;
+    float shoreDistance = abs(vWorldPosition.x - shoreLine);
+    float shoreBand = 1.0 - smoothstep(0.28, 3.4, shoreDistance);
+    float foamPattern = 0.55 + 0.25 * sin(vWorldPosition.z * 0.34 + uTime * 1.7)
+      + 0.12 * sin(vWorldPosition.z * 0.91 - uTime * 2.3);
+    float waveCrest = smoothstep(0.16, 0.3, abs(normal.x) + abs(normal.z));
+    float foam = clamp(shoreBand * foamPattern + waveCrest * 0.035, 0.0, 0.82);
+    color = mix(color, vec3(0.66, 0.82, 0.79), foam * mix(0.78, 0.48, uRain));
+    vec3 hazeColor = mix(vec3(0.014, 0.035, 0.066), vec3(0.43, 0.64, 0.70), uDay);
+    color = mix(color, hazeColor, smoothstep(0.82, 1.0, depth) * 0.42);
+    gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
+  }
+`;
+
 function addBeachDistrict(scene, deckMaterial, sandMaterial) {
   addLummusPark(scene);
   const boardwalk = new THREE.Mesh(new THREE.PlaneGeometry(7, 650), deckMaterial);
@@ -1916,32 +1991,35 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
     foam.name = "Soft Atlantic shore foam"; scene.add(foam);
   }
 
-  const waterGeometry = new THREE.PlaneGeometry(540, 680, 70, 88);
-  const waterPositions = waterGeometry.attributes.position.array.slice();
-  let lastWaveUpdate = -1;
-  const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({
-    color: 0x164455, roughness: 0.26, metalness: 0.025,
-    clearcoat: 0.82, clearcoatRoughness: 0.18,
-    transparent: false
-  }));
+  const waterGeometry = new THREE.PlaneGeometry(540, 680, 110, 136);
+  const waterMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uDay: { value: 0 },
+      uRain: { value: 0 },
+      uSunDirection: { value: new THREE.Vector3(-76, 132, 104).normalize() }
+    },
+    vertexShader: ATLANTIC_WATER_VERTEX_SHADER,
+    fragmentShader: ATLANTIC_WATER_FRAGMENT_SHADER,
+    side: THREE.DoubleSide,
+    transparent: false,
+    depthWrite: true
+  });
+  const water = new THREE.Mesh(waterGeometry, waterMaterial);
   water.rotation.x = -Math.PI / 2;
   water.position.set(370, -0.15, 0);
-  water.receiveShadow = true; scene.add(water);
+  water.receiveShadow = true;
+  water.name = "Atlantic procedural water — Fresnel reflections, multi-scale waves and shoreline foam";
+  scene.add(water);
 
   addBeachFurniture(scene);
   return {
     update(elapsed) {
-      if (elapsed - lastWaveUpdate < 1 / 24) return;
-      lastWaveUpdate = elapsed;
-      const position = waterGeometry.attributes.position;
-      const source = waterPositions;
-      for (let index = 0; index < position.count; index++) {
-        const x = source[index * 3], y = source[index * 3 + 1];
-        position.array[index * 3 + 2] = 0.055 * Math.sin(x * 0.08 + elapsed * 0.7) +
-          0.026 * Math.sin(y * 0.13 - elapsed * 0.48);
-      }
-      position.needsUpdate = true;
-      waterGeometry.computeVertexNormals();
+      waterMaterial.uniforms.uTime.value = elapsed;
+    },
+    setEnvironment(isDay, isRain) {
+      waterMaterial.uniforms.uDay.value = isDay ? 1 : 0;
+      waterMaterial.uniforms.uRain.value = isRain ? 1 : 0;
     }
   };
 }
@@ -1953,9 +2031,10 @@ export async function createWorld(scene, physics, onStatus) {
   const pavers = loadPbr("pavers", 8, 7);
   const deck = loadPbr("deck", 4, 92);
   const sandMaps = loadPbr("sand", 38, 190);
-  const asphaltMaterial = new THREE.MeshStandardMaterial({
+  const asphaltMaterial = new THREE.MeshPhysicalMaterial({
     map: asphalt.color, normalMap: asphalt.normal, roughnessMap: asphalt.roughness,
-    aoMap: asphalt.ao, roughness: 0.72, metalness: 0.03, color: 0x92999a
+    aoMap: asphalt.ao, roughness: 0.72, metalness: 0.03, color: 0x92999a,
+    clearcoat: 0.06, clearcoatRoughness: 0.62
   });
   const concreteMaterial = new THREE.MeshStandardMaterial({
     map: concrete.color, normalMap: concrete.normal, roughnessMap: concrete.roughness,
@@ -2170,11 +2249,16 @@ export async function createWorld(scene, physics, onStatus) {
     cafeTerraces: streetNetwork?.cafePlacements?.length || 0,
     parkedCars: Math.min(4, streetNetwork?.parkingPlacements?.length || 0),
     palmsLoaded: palmInstances.length > 0,
+    setEnvironment(day, wet) {
+      beachDistrict.setEnvironment(day, wet);
+    },
     setWetness(enabled) {
-      asphaltMaterial.roughness = enabled ? 0.3 : 0.72;
-      sidewalkMaterial.roughness = enabled ? 0.55 : 0.9;
-      deckMaterial.roughness = enabled ? 0.46 : 0.86;
-      concreteMaterial.roughness = enabled ? 0.56 : 0.86;
+      asphaltMaterial.roughness = enabled ? 0.27 : 0.72;
+      asphaltMaterial.clearcoat = enabled ? 0.48 : 0.06;
+      asphaltMaterial.clearcoatRoughness = enabled ? 0.2 : 0.62;
+      sidewalkMaterial.roughness = enabled ? 0.48 : 0.9;
+      deckMaterial.roughness = enabled ? 0.4 : 0.86;
+      concreteMaterial.roughness = enabled ? 0.5 : 0.86;
     },
     update(dt, elapsed, activeEvidenceIndex = -1, viewerPosition = null) {
       beachDistrict.update(elapsed);
