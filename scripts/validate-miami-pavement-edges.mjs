@@ -6,11 +6,14 @@ const collection = JSON.parse(await fs.readFile(file, "utf8"));
 if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
   throw new Error("Miami-Dade pavement edges are not a valid GeoJSON FeatureCollection");
 }
-if (!collection.metadata?.sourceLayer?.includes("Rickenbacker_Linework_08222025")) {
+if (!String(collection.metadata?.sourceLayer || "").includes("Edge")) {
   throw new Error("Pavement-edge dataset is missing its expected Miami-Dade source metadata");
 }
+const dedicatedEdgeLayer = /EdgeOfPavement|Edge of Pavement/i.test(collection.metadata.sourceLayer);
 const valid = collection.features.filter((feature) => {
-  if (String(feature.properties?.LineType || feature.properties?.LINE_TYPE || "").toLowerCase() !== "edge of pavement") return false;
+  const lineType = String(feature.properties?.LineType || feature.properties?.LINE_TYPE || "").trim().toLowerCase();
+  if (lineType && lineType !== "edge of pavement" && lineType !== "p") return false;
+  if (!lineType && !dedicatedEdgeLayer) return false;
   const geometry = feature?.geometry;
   if (!geometry || !["LineString", "MultiLineString"].includes(geometry.type)) return false;
   const lines = geometry.type === "LineString" ? [geometry.coordinates] : geometry.coordinates;
@@ -26,7 +29,8 @@ if (collection.metadata.available && collection.metadata.featureCount !== valid.
   throw new Error("Pavement-edge feature count does not match its metadata");
 }
 if (valid.length) {
-  console.log("[pavement-edge validation] " + valid.length + " 2022 orthoimagery pavement outlines are valid.");
+  console.log("[pavement-edge validation] " + valid.length + " county pavement outlines are valid; source year " +
+    collection.metadata.sourceYear + ".");
 } else {
   console.warn("[pavement-edge validation] no matching pavement outlines were returned; centreline width fallback remains active.");
 }
