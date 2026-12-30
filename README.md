@@ -5,12 +5,14 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 ## Current vertical slice
 
 - First-person WASD movement, mouse look, sprint, crouch, jump and pointer-lock handling.
-- Rapier 3D dynamic capsule player body, static building collision volumes and a drivable rigid-body car.
+- Rapier 3D dynamic capsule player body, ray-cast ground probing, fixed 60 Hz physics stepping, static building collision volumes and a drivable rigid-body car.
 - A small hand-authored street block with asphalt, sidewalks, curb geometry, road markings, lamp posts, tropical palms and an ocean edge.
 - GLB Art Deco building shells, palm-tree instancing and a GLB vehicle. The game does not create fake cube buildings when a model is missing.
 - ambientCG PBR asphalt/concrete map download and unpack step.
 - SSAO, restrained emissive bloom, one directional key light, controlled local street lights, fog, rain particles, day/night switch and a planar puddle reflection.
 - Three original evidence interactions and localStorage progress persistence.
+- Low-volume generated footstep effects, movement bob and input clearing when the browser window loses focus.
+- Local source/manifest validation through `npm test`.
 - A lightweight moving-car route prototype and a simple first-person driving mode.
 
 ## Run locally
@@ -19,6 +21,7 @@ Requires Node.js 20 or newer. The build step fetches the free asset files into t
 
 \`\`\`bash
 npm run build
+npm test
 python -m http.server 8000
 \`\`\`
 

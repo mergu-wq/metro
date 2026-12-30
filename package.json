@@ -2,9 +2,10 @@
   "name": "miami-after-hours",
   "private": true,
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "scripts": {
     "build": "node scripts/fetch-assets.mjs && npm run check",
-    "check": "node --check src/main.js && node --check src/world.js && node --check src/physics.js && node --check src/effects.js && node --check scripts/fetch-assets.mjs"
+    "check": "node --check src/main.js && node --check src/world.js && node --check src/physics.js && node --check src/effects.js && node --check scripts/fetch-assets.mjs && node --check scripts/validate-assets.mjs",
+    "test": "node scripts/validate-assets.mjs"
   }
 }

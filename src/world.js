@@ -43,7 +43,7 @@ function makeLamp(scene, x, z, lamps) {
   const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16),
     new THREE.MeshBasicMaterial({ color: 0xffd8a0, side: THREE.DoubleSide }));
   emitter.rotation.x = -Math.PI / 2; emitter.position.set(x + 1.05, 6.07, z); scene.add(emitter);
-  const light = new THREE.PointLight(0xffc98d, 24, 19, 2);
+  const light = new THREE.PointLight(0xffc98d, 7, 13, 2);
   light.position.set(x + 1.05, 5.95, z); scene.add(light); lamps.push(light);
 }
 function addNeon(scene, x, y, z, label) {

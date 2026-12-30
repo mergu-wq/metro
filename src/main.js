@@ -40,6 +40,8 @@ let yaw = 0.12, pitch = -0.04, crouching = false, running = false;
 let rainEnabled = false, isDay = false, elapsed = 0, lastFrame = performance.now();
 let frameSamples = 0, fpsLast = performance.now(), lastInteractScan = 0, toastTimer = 0;
 let vehicleYaw = Math.PI, vehicleSpeed = 0;
+let audioContext = null, footstepBuffer = null, stepDistance = 0;
+let bobPhase = 0, grounded = false;
 const keys = new Set();
 const missionData = [
   { title: "Saltwater Photograph", short: "01 · Photograph", objective: "Lummus Park yakınındaki ilk kanıtı kaydet." },
@@ -49,6 +51,28 @@ const missionData = [
 let collected = [false, false, false], currentMission = 0;
 const saveKey = "miami-after-hours-save-v2";
 
+function initializeFootstepAudio() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass || audioContext) return;
+  try {
+    audioContext = new AudioContextClass();
+    footstepBuffer = audioContext.createBuffer(1, Math.floor(audioContext.sampleRate * 0.11), audioContext.sampleRate);
+    const channel = footstepBuffer.getChannelData(0);
+    for (let i = 0; i < channel.length; i++) channel[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / channel.length, 3);
+  } catch (error) { console.warn('Footstep audio unavailable:', error); audioContext = null; }
+}
+function playFootstep(intensity = 1) {
+  if (!audioContext || !footstepBuffer) return;
+  if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+  const source = audioContext.createBufferSource();
+  const filter = audioContext.createBiquadFilter();
+  const gain = audioContext.createGain();
+  source.buffer = footstepBuffer; filter.type = 'lowpass'; filter.frequency.value = 170 + Math.random() * 90;
+  gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.045 * intensity, audioContext.currentTime + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.105);
+  source.connect(filter); filter.connect(gain); gain.connect(audioContext.destination); source.start();
+}
 function showToast(message) {
   const element = $("toast");
   element.textContent = message;
@@ -162,7 +186,12 @@ function updateOnFoot(dt) {
   crouching = keys.has("control"); running = keys.has("shift") && !crouching;
   const speed = crouching ? 1.45 : running ? 5.2 : 3.15;
   setHorizontalVelocity(player.body, wish.x * speed, wish.z * speed);
-  if (keys.has(" ") && isPlayerGrounded(player.body)) { jumpBody(player.body, 5.15); keys.delete(" "); }
+  if (wish.lengthSq() > 0 && grounded) {
+    stepDistance += speed * dt;
+    const stride = crouching ? 2.65 : running ? 1.55 : 2.05;
+    if (stepDistance >= stride) { playFootstep(crouching ? 0.45 : running ? 1 : 0.7); stepDistance = 0; }
+  } else if (wish.lengthSq() === 0) stepDistance = 0;
+  if (keys.has(" ") && grounded) { jumpBody(player.body, 5.15); keys.delete(" "); }
   if (!pointerLocked) $("prompt").classList.remove("visible");
 }
 function updateVehicle(dt) {
@@ -185,15 +214,19 @@ function updateVehicle(dt) {
   world.vehicle.mesh.rotation.y = vehicleYaw;
   world.vehicle.speed = vehicleSpeed;
 }
-function updateCamera() {
+function updateCamera(dt) {
   if (inVehicle && world.vehicle) {
     const p = world.vehicle.body.translation();
     camera.position.set(p.x, p.y + 1.02, p.z);
     camera.rotation.set(-0.025, vehicleYaw, 0, "YXZ");
   } else {
     const p = player.body.translation();
-    camera.position.set(p.x, p.y + (crouching ? 0.3 : 0.88), p.z);
-    camera.rotation.set(pitch, yaw, 0, "YXZ");
+    const moving = keys.has("w") || keys.has("a") || keys.has("s") || keys.has("d");
+    const bobSpeed = running ? 13.5 : crouching ? 7.5 : 9.5;
+    const bobAmount = moving && grounded ? (running ? 0.045 : crouching ? 0.012 : 0.025) : 0;
+    bobPhase += dt * bobSpeed * 5;
+    camera.position.set(p.x, p.y + (crouching ? 0.3 : 0.88) + Math.sin(bobPhase) * bobAmount, p.z);
+    camera.rotation.set(pitch + Math.sin(bobPhase * 0.5) * bobAmount * 0.16, yaw, Math.sin(bobPhase) * bobAmount * 0.22, "YXZ");
   }
 }
 function updateClock() {
@@ -227,6 +260,7 @@ function onKeyDown(event) {
 }
 document.addEventListener("keydown", onKeyDown);
 document.addEventListener("keyup", (event) => keys.delete(event.key.toLowerCase()));
+window.addEventListener("blur", () => { keys.clear(); stepDistance = 0; });
 document.addEventListener("mousemove", (event) => {
   if (!playing || !pointerLocked || inVehicle) return;
   yaw -= event.movementX * 0.0021;
@@ -276,7 +310,8 @@ function loop(now) {
   if (playing && physics && player && world) {
     if (inVehicle) updateVehicle(dt); else updateOnFoot(dt);
     stepPhysics(physics, dt);
-    updateCamera();
+    grounded = isPlayerGrounded(physics, player);
+    updateCamera(dt);
     world.update(dt, elapsed);
     const p = inVehicle && world.vehicle ? world.vehicle.body.translation() : player.body.translation();
     rain.update(dt, p);
