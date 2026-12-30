@@ -63,3 +63,11 @@ Original game code in this repository is maintained for the MIAMI — After Hour
 - Its published bounds are longitude -80.2311 to -80.1751; the current South Beach game origin is around -80.13053, east of that extent. The page also requires a paid account. It is not used.
 - No freely downloadable, openly licensed, city-scale photogrammetry mesh with verified coverage of the current 10th Street & Ocean Drive block was identified during this source review. The county LOD2 geometry remains the free, geographically aligned 3D source.
 
+
+## Miami-Dade County street centerlines
+
+- Source: Miami-Dade County ITD GIS, MapCache/BaseMap, `Streets5999to0` feature layer (layer 26).
+- Service: https://gisweb.miamidade.gov/arcgis/rest/services/MapCache/BaseMap/MapServer/26
+- The game queries an expanded Web Mercator envelope around the South Beach origin and requests WGS84 GeoJSON linework. Those centerlines are converted into the game's local ground-metre coordinate frame.
+- The runtime reconstructs pavement ribbons, offset sidewalks and junction crossings from the centerlines. The source layer does not provide surveyed road-edge or sidewalk polygons, so those widths are game-side estimates and must not be described as survey-grade geometry.
+- Attribution: Miami-Dade County, ITD - GIS.
