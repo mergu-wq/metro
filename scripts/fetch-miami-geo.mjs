@@ -45,7 +45,7 @@ try {
   } while (exceeded || lastPageCount === pageSize);
   const collection = {
     type: "FeatureCollection",
-    name: "Miami-Dade BuildingFootprint2D — South Beach 10th Street block",
+    name: "Miami-Dade BuildingFootprint2D — expanded South Beach district",
     crs: { type: "name", properties: { name: "urn:ogc:def:crs:OGC:1.3:CRS84" } },
     metadata: {
       source: endpoint, attribution: "Miami-Dade County Information Technology Department",
