@@ -301,6 +301,40 @@ function pushLod2DetailQuad(corners2D, planeOrigin, basisU, basisV, normal, posi
   }
 }
 
+function pushLod2WindowReveal(left, right, bottom, top, planeOrigin, basisU, basisV,
+  normal, positions, uvs, depth = 0.16, frontOffset = 0.052) {
+  if (right - left < 0.12 || top - bottom < 0.12) return;
+  const backOffset = -Math.max(0.12, depth);
+  const at = (u, v, offset) => planeOrigin.clone()
+    .addScaledVector(basisU, u)
+    .addScaledVector(basisV, v)
+    .addScaledVector(normal, offset);
+
+  // Dark inner backing masks the untouched source wall only inside the aperture.
+  pushLod2DetailQuad([
+    new THREE.Vector2(left, bottom), new THREE.Vector2(right, bottom),
+    new THREE.Vector2(right, top), new THREE.Vector2(left, top)
+  ], planeOrigin, basisU, basisV, normal, positions, uvs, backOffset);
+
+  // Four real return surfaces connect the facade plane to the recessed glazing.
+  pushPrismQuad([
+    at(left, bottom, frontOffset), at(left, bottom, backOffset),
+    at(left, top, backOffset), at(left, top, frontOffset)
+  ], positions, uvs);
+  pushPrismQuad([
+    at(right, bottom, backOffset), at(right, bottom, frontOffset),
+    at(right, top, frontOffset), at(right, top, backOffset)
+  ], positions, uvs);
+  pushPrismQuad([
+    at(left, top, frontOffset), at(left, top, backOffset),
+    at(right, top, backOffset), at(right, top, frontOffset)
+  ], positions, uvs);
+  pushPrismQuad([
+    at(left, bottom, backOffset), at(left, bottom, frontOffset),
+    at(right, bottom, frontOffset), at(right, bottom, backOffset)
+  ], positions, uvs);
+}
+
 function pushPrismQuad(points, positions, uvs) {
   const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
   for (const index of [0, 1, 2, 0, 2, 3]) {
@@ -531,10 +565,20 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
       new THREE.Vector2(window.frameLeft, window.frameTop)
     ];
     if (!frameBounds.every((point) => pointInRing2D(point.x, point.y, outer2D))) continue;
+    if (detailContext?.revealPositions) {
+      pushLod2WindowReveal(
+        window.left, window.right, window.bottom, window.top,
+        planeOrigin, basisU, basisV, normal,
+        detailContext.revealPositions, detailContext.revealUvs,
+        window.revealDepth || design?.revealDepth || 0.16
+      );
+    }
+    const glazingOffset = -(window.revealDepth || design?.revealDepth || 0.16) +
+      (window.glazingInset || design?.glazingInset || 0.1);
     pushLod2DetailQuad([
       new THREE.Vector2(window.left, window.bottom), new THREE.Vector2(window.right, window.bottom),
       new THREE.Vector2(window.right, window.top), new THREE.Vector2(window.left, window.top)
-    ], planeOrigin, basisU, basisV, normal, positions, uvs, 0.036);
+    ], planeOrigin, basisU, basisV, normal, positions, uvs, glazingOffset);
 
     // Stable per-building window occupancy gives the night skyline depth without lighting every pane.
     const lightHash = (Math.imul((detailContext?.seed || 0) ^ (window.floor * 73856093) ^ (window.bay * 19349663), 2654435761) >>> 0) % 17;
@@ -549,29 +593,40 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
       ];
       const before = detailContext.litWindowPositions.length;
       pushLod2DetailQuad(litQuad, planeOrigin, basisU, basisV, normal,
-        detailContext.litWindowPositions, detailContext.litWindowUvs, 0.069);
+        detailContext.litWindowPositions, detailContext.litWindowUvs, glazingOffset + 0.018);
       const glow = new THREE.Color(lightHash === 0 ? 0xffd49e : 0xffedc8);
       for (let vertex = 0; vertex < (detailContext.litWindowPositions.length - before) / 3; vertex++) {
         detailContext.litWindowColors.push(glow.r, glow.g, glow.b);
       }
     }
 
-    const frameQuads = [
-      [frameBounds[0], frameBounds[1], new THREE.Vector2(window.frameRight, window.bottom), new THREE.Vector2(window.frameLeft, window.bottom)],
-      [new THREE.Vector2(window.frameLeft, window.top), new THREE.Vector2(window.frameRight, window.top), frameBounds[2], frameBounds[3]],
-      [frameBounds[0], new THREE.Vector2(window.frameLeft, window.bottom), new THREE.Vector2(window.frameLeft, window.top), frameBounds[3]],
-      [new THREE.Vector2(window.right, window.bottom), frameBounds[1], frameBounds[2], new THREE.Vector2(window.right, window.top)]
-    ];
-    for (const quad of frameQuads) {
-      pushLod2DetailQuad(quad, planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.052);
-    }
+    const frameDepth = window.frameDepth || design?.frameDepth || 0.06;
+    // Extruded metal jambs, head and sill replace the old paper-thin overlay frame.
+    pushLod2FacadePrism(window.frameLeft, window.frameRight, window.frameBottom, window.bottom,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth);
+    pushLod2FacadePrism(window.frameLeft, window.frameRight, window.top, window.frameTop,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth);
+    pushLod2FacadePrism(window.frameLeft, window.left, window.bottom, window.top,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth);
+    pushLod2FacadePrism(window.right, window.frameRight, window.bottom, window.top,
+      planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth);
     const mullionHalf = 0.025;
-    pushLod2DetailQuad([
-      new THREE.Vector2(window.centerU - mullionHalf, window.bottom),
-      new THREE.Vector2(window.centerU + mullionHalf, window.bottom),
-      new THREE.Vector2(window.centerU + mullionHalf, window.top),
-      new THREE.Vector2(window.centerU - mullionHalf, window.top)
-    ], planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, 0.054);
+    pushLod2FacadePrism(window.centerU - mullionHalf, window.centerU + mullionHalf,
+      window.bottom, window.top, planeOrigin, basisU, basisV, normal,
+      trimPositions, trimUvs, frameDepth * 0.92);
+    if (window.transom) {
+      const transomV = window.bottom + (window.top - window.bottom) * 0.72;
+      pushLod2FacadePrism(window.left + 0.035, window.right - 0.035,
+        transomV - 0.022, transomV + 0.022,
+        planeOrigin, basisU, basisV, normal, trimPositions, trimUvs, frameDepth * 0.82);
+    }
+    if (detailContext?.architecturalPositions) {
+      pushLod2FacadePrism(window.left - 0.1, window.right + 0.1,
+        window.bottom - 0.125, window.bottom - 0.045,
+        planeOrigin, basisU, basisV, normal,
+        detailContext.architecturalPositions, detailContext.architecturalUvs,
+        window.sillDepth || design?.sillDepth || 0.18);
+    }
 
     if (window.eyebrow && detailContext?.awningPositions) {
       pushLod2FacadePrism(
@@ -800,7 +855,31 @@ function addRooftopEquipment(scene, placements) {
   });
   const caps = new THREE.InstancedMesh(capGeometry, capMaterial, units.length);
   caps.name = "Batched rooftop HVAC housings and grilles";
+  const grillePanelMaterial = new THREE.MeshStandardMaterial({
+    color: 0x25343a, metalness: 0.48, roughness: 0.58
+  });
+  const louverMaterial = new THREE.MeshStandardMaterial({
+    color: 0x687477, metalness: 0.72, roughness: 0.42
+  });
+  const fanMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x4b585b, metalness: 0.82, roughness: 0.34, clearcoat: 0.28
+  });
+  const grilles = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 0.56, 0.045), grillePanelMaterial, units.length
+  );
+  const louverCount = units.length * 5;
+  const louvers = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 0.034, 0.052), louverMaterial, louverCount
+  );
+  const fanCount = units.reduce((sum, unit) => sum + (unit.width > 1.2 ? 2 : 1), 0);
+  const fans = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.225, 0.225, 0.045, 16), fanMaterial, fanCount
+  );
+  const blades = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.05, 0.022, 0.34), louverMaterial, fanCount * 3
+  );
   const dummy = new THREE.Object3D();
+  let louverIndex = 0, fanIndex = 0, bladeIndex = 0;
   units.forEach((unit, index) => {
     dummy.position.set(unit.x, unit.y, unit.z);
     dummy.scale.set(unit.width, 1, unit.depth);
@@ -808,12 +887,47 @@ function addRooftopEquipment(scene, placements) {
     dummy.position.y += 0.52;
     dummy.scale.set(unit.width + 0.12, 1, unit.depth + 0.12);
     dummy.updateMatrix(); caps.setMatrixAt(index, dummy.matrix);
+
+    // A dark intake panel, five pressed louvers and real fan geometry turn the HVAC
+    // blocks into readable rooftop equipment without adding per-unit draw calls.
+    dummy.position.set(unit.x, unit.y, unit.z + unit.depth * 0.5 + 0.035);
+    dummy.scale.set(unit.width * 0.76, 1, 1);
+    dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+    grilles.setMatrixAt(index, dummy.matrix);
+    for (let slot = 0; slot < 5; slot++) {
+      dummy.position.set(unit.x, unit.y - 0.22 + slot * 0.11,
+        unit.z + unit.depth * 0.5 + 0.067);
+      dummy.scale.set(unit.width * 0.72, 1, 1);
+      dummy.updateMatrix(); louvers.setMatrixAt(louverIndex++, dummy.matrix);
+    }
+
+    const thisFanCount = unit.width > 1.2 ? 2 : 1;
+    for (let fan = 0; fan < thisFanCount; fan++) {
+      const fanX = unit.x + (fan - (thisFanCount - 1) * 0.5) * 0.54;
+      const fanY = unit.y + 0.615;
+      const fanZ = unit.z - unit.depth * 0.12;
+      dummy.position.set(fanX, fanY, fanZ);
+      dummy.scale.setScalar(1);
+      dummy.rotation.set(0, 0, 0); dummy.updateMatrix();
+      fans.setMatrixAt(fanIndex++, dummy.matrix);
+      for (let blade = 0; blade < 3; blade++) {
+        dummy.position.set(fanX, fanY + 0.026, fanZ);
+        dummy.rotation.set(0, blade * Math.PI / 3, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix(); blades.setMatrixAt(bladeIndex++, dummy.matrix);
+      }
+    }
   });
-  bodies.instanceMatrix.needsUpdate = true;
-  caps.instanceMatrix.needsUpdate = true;
-  bodies.castShadow = true; bodies.receiveShadow = true;
-  caps.castShadow = true; caps.receiveShadow = true;
-  scene.add(bodies); scene.add(caps);
+  for (const mesh of [bodies, caps, grilles, louvers, fans, blades]) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  bodies.castShadow = true; caps.castShadow = true;
+  grilles.name = "Instanced rooftop HVAC dark intake panels";
+  louvers.name = "Instanced pressed-metal HVAC ventilation slats";
+  fans.name = "Instanced rooftop condenser fan housings";
+  blades.name = "Instanced rooftop condenser fan blades";
   return units.length;
 }
 
@@ -912,6 +1026,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
       awningPositions: [], awningUvs: [],
       balconyPositions: [], balconyUvs: [],
       balconyGlassPositions: [], balconyGlassUvs: [],
+      revealPositions: [], revealUvs: [],
       architecturalPositions: [], architecturalUvs: [],
       specialGroup: new THREE.Group(),
       signFace: null
@@ -947,6 +1062,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
         trimPositions: [], trimUvs: [],
         awningPositions: [], awningUvs: [], balconyPositions: [], balconyUvs: [],
         balconyGlassPositions: [], balconyGlassUvs: [],
+        revealPositions: [], revealUvs: [],
         architecturalPositions: [], architecturalUvs: [],
         specialGroup: new THREE.Group()
       });
@@ -958,7 +1074,8 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     for (const key of [
       "windowPositions", "windowUvs", "litWindowPositions", "litWindowUvs", "litWindowColors", "trimPositions", "trimUvs",
       "awningPositions", "awningUvs", "balconyPositions", "balconyUvs",
-      "balconyGlassPositions", "balconyGlassUvs", "architecturalPositions", "architecturalUvs"
+      "balconyGlassPositions", "balconyGlassUvs", "revealPositions", "revealUvs",
+      "architecturalPositions", "architecturalUvs"
     ]) appendNumeric(chunk[key], detailContext[key]);
 
     const facadeName = tags.name || historicFeature?.properties?.Name || "";
@@ -1011,6 +1128,12 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     clearcoat: 0.48, clearcoatRoughness: 0.2, side: THREE.DoubleSide, envMapIntensity: 1.32
   });
   enhancePhotorealMaterial(balconyMaterial, { kind: "metal", environmentIntensity: 1.32 });
+  const revealMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x35444a, metalness: 0.075, roughness: 0.74,
+    clearcoat: 0.035, clearcoatRoughness: 0.88,
+    side: THREE.DoubleSide, envMapIntensity: 0.38
+  });
+  enhancePhotorealMaterial(revealMaterial, { kind: "facade", environmentIntensity: 0.38 });
   const detailMaterial = new THREE.MeshPhysicalMaterial({
     color: 0xd0c2a7, metalness: 0.035, roughness: 0.82,
     clearcoat: 0.12, clearcoatRoughness: 0.68, side: THREE.DoubleSide
@@ -1040,8 +1163,10 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
       windows.name = "Chunk-batched South Beach facade glazing";
       base.add(windows);
     }
+    addBatchedArchitectureMesh(base, chunk.revealPositions, chunk.revealUvs,
+      "Chunk-batched deep-set window jambs, shadow pockets and inner returns", revealMaterial);
     addBatchedArchitectureMesh(base, chunk.trimPositions, chunk.trimUvs,
-      "Chunk-batched reflective champagne-metal window frames and mullions", trimMaterial);
+      "Chunk-batched extruded champagne-metal window frames, sills and transoms", trimMaterial);
     addBatchedArchitectureMesh(fine, chunk.awningPositions, chunk.awningUvs,
       "Chunk-batched concrete sunshade eyebrows and entrance surrounds", awningMaterial);
     addBatchedArchitectureMesh(fine, chunk.balconyPositions, chunk.balconyUvs,

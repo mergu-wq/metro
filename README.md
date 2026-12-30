@@ -167,3 +167,10 @@ This remains a planimetric road-edge source, not a vertical curb survey. Sidewal
 ## Build reliability — v0.9.1
 
 The public Miami-Dade street centerline and OpenStreetMap Overpass fetchers now retry short-lived connection failures and transient HTTP responses with bounded exponential backoff. Permanent HTTP errors are not hidden; county street data must still pass the minimum centerline validation before a Pages artifact can be built. This prevents a brief remote-service interruption from immediately invalidating an otherwise verified GIS build.
+
+
+## Non-destructive photoreal facade geometry — v0.14.0
+
+The original county 2015 LOD2 shell triangles, roof surfaces, footprint-derived buildings, GLB fallbacks, collision meshes and existing scene assets are preserved. The new facade pass adds actual 3D depth to the existing architecture instead of replacing it: each generated window receives a recessed dark inner reveal, four return surfaces, a set-back physical glass pane, extruded metal frame members, a transom where the property signature calls for it, and a projecting stone sill. Reveal depth, glazing setback, frame projection and sill depth vary deterministically by building identity and facade type. The details remain batched into the existing 300m facade LOD chunks.
+
+Rooftop HVAC units now include instanced dark intake panels, pressed ventilation louvers, fan housings and blade geometry rather than appearing as plain equipment boxes. These geometry additions are generated in code and do not claim to be photographed scans of those exact properties; the county building shells remain the original geographic source geometry.

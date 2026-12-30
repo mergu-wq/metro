@@ -49,7 +49,9 @@ const signatures = Array.from({ length: 6 }, (_, seed) => createFacadeDesignProf
 assert.equal(new Set(signatures.map((profile) => profile.motif)).size, 6);
 assert.ok(signatures.every((profile) =>
   profile.pilasterCount >= 1 && profile.corniceTiers >= 2 &&
-  profile.baySpacing >= 2.15 && profile.windowWidth > 0.9
+  profile.baySpacing >= 2.15 && profile.windowWidth > 0.9 &&
+  profile.revealDepth >= 0.145 && profile.glazingInset >= 0.095 &&
+  profile.frameDepth >= 0.052 && profile.sillDepth >= 0.16
 ));
 assert.deepEqual(
   createFacadeDesignProfile({ style: "hotel", seed: 21, yearBuilt: 1941 }),
@@ -62,6 +64,12 @@ const varied = createFacadeBayLayout({
 });
 assert.ok(varied.windows.length > 0);
 assert.ok(varied.windows.some((window) => window.balcony));
+assert.ok(varied.windows.every((window) =>
+  window.revealDepth > window.glazingInset &&
+  window.frameDepth > 0.045 &&
+  window.sillDepth >= 0.16
+));
+assert.ok(varied.windows.some((window) => window.transom));
 
 const tooSmall = createFacadeBayLayout({
   minU: 0, maxU: 2, minV: 0, maxV: 2, floors: 1, style: "hotel"
