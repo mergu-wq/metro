@@ -62,6 +62,18 @@
         "Roughness",
         "AmbientOcclusion"
       ]
+    },
+    {
+      "name": "PaintedPlaster017_1K-JPG",
+      "source": "ambientCG",
+      "license": "CC0",
+      "technique": "Surface Photogrammetry",
+      "role": "Generic photogrammetry-derived plaster PBR for county LOD2 building facades",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
     }
   ],
   "runtimeDependencies": [
@@ -81,17 +93,36 @@
     "Generic model assets are not photogrammetric copies of named Miami buildings.",
     "NPC asset is not yet wired into gameplay and no skeletal NPC animation is claimed.",
     "Missing downloads are not silently replaced by placeholder building geometry.",
-    "The GIS footprint mesh is approximate extruded massing, not scanned facade texture or photogrammetric geometry.",
     "South Beach footprints now use Miami-Dade County's 2024 Building_Footprints layer 32 and the BLDG_HEIGHT / FLOORS attributes.",
-    "GIS building collisions use one static Rapier trimesh that matches the batched extruded outline geometry; generic GLB fallbacks retain box colliders."
+    "GIS building collisions use one static Rapier trimesh that matches the batched extruded outline geometry; generic GLB fallbacks retain box colliders.",
+    "South Beach primary building geometry now comes from Miami-Dade 2015 Z-enabled LOD2 MultiPatch buildings where the public layer has coverage.",
+    "2024 footprint-derived massing fills only buildings not found in the LOD2 UNIQUEID set.",
+    "Building shell surfaces use a generic CC0 photogrammetry-derived plaster material; this is not imagery captured from Miami facades.",
+    "BLDG_HEIGHT is interpreted as US survey feet for 2D gap-fill. A live build audit compares values against LOD2 Z ranges and records whether the local matched sample confirms the unit."
   ],
   "geographicData": [
     {
-      "name": "Miami-Dade Building_Footprints",
+      "name": "MiamiBeach_3DModel_WSL1 / Buildings3D_MiamiBeach",
+      "provider": "Miami-Dade County Information Technology Department",
+      "layer": 1,
+      "year": 2015,
+      "geometryType": "Z-enabled MultiPatch",
+      "url": "https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1",
+      "coverage": "Miami Beach; queried game block around 10th Street & Ocean Drive",
+      "sources": {
+        "L": "LiDAR",
+        "P": "Miami-Dade planimetric"
+      },
+      "geometry": "LOD2 eaves / gables / roof slopes; relative Z mesh in metres; runtime static triangle-mesh collision",
+      "note": "Real county 3D building models. Not a fully textured photogrammetric aerial city mesh."
+    },
+    {
+      "name": "Building_Footprints / Building Footprints",
       "provider": "Miami-Dade County Information Technology Department",
       "layer": 32,
+      "year": 2024,
       "url": "https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32",
-      "coverage": "South Beach 10th Street & Ocean Drive local block",
+      "coverage": "South Beach block gap-fill only",
       "fields": [
         "UNIQUEID",
         "SOURCE",
@@ -101,9 +132,10 @@
         "YEAR_BUILT",
         "BLDG_TYPE"
       ],
-      "heightUnit": "BLDG_HEIGHT is treated as feet and converted to metres; FLOORS × 3.25m is the fallback",
-      "geometry": "2D polygon footprints extruded at runtime; exact static triangle-mesh collision from the generated geometry",
-      "note": "Not photogrammetry, LOD2 roof geometry or detailed facade scans."
+      "heightUnit": "BLDG_HEIGHT treated as US survey feet and converted to metres; FLOORS × 3.25m fallback",
+      "geometry": "2D polygons, extruded only for buildings not matched to the LOD2 UNIQUEID set",
+      "note": "Local height-unit comparison is written to assets/geo/south-beach-height-unit-audit.json."
     }
-  ]
-}
+  ],
+  "version": "0.4.0"
+}\n

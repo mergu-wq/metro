@@ -50,12 +50,12 @@ See CREDITS_AND_LICENSES.md and asset_manifest.json.
 
 This is an initial playable foundation, not a completed photorealistic open-world game.
 
-- The South Beach building footprints are geographically aligned to the county GIS source. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
+- South Beach prefers the county's real 2015 LOD2 MultiPatch buildings (LiDAR / county planimetric source, roof forms and Z geometry), then fills unmatched IDs from the 2024 county footprint layer. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
 - The Art Deco fallback models are generic CC0 models, not scans or exact reproductions of named Miami hotels. County-GIS buildings use a single static Rapier triangle-mesh collider fitted to their extruded footprints; fallback GLB buildings still use simplified box proxies.
 - The player uses a dynamic capsule with basic movement. There is no full animation rig, stair solver, advanced foot IK, or finished crouch collider resizing yet.
 - The vehicle is a rigid-body prototype with a simplified drive model, not a tire/suspension simulation.
 - The traffic route is a small prototype. There is no full traffic-light logic, pedestrian navigation, skeletal NPC animation, police AI, or crowd simulation.
-- SSAO, bloom, weather and planar reflection are wired into the render pipeline, but high-end volumetric lighting, full-screen weather response, high-density photogrammetry and production-grade LOD/occlusion streaming are not implemented.
+- SSAO, bloom, weather and planar reflection are wired into the render pipeline. The current free county source provides LOD2 geometry, not a fully textured photogrammetric city mesh; high-density aerial mesh coverage, volumetric lighting, full-screen weather response and production-grade LOD/occlusion streaming are not implemented.
 - No browser end-to-end acceptance test has yet certified every control on every device.
 
 Do not describe this repository state as complete. The next milestone should extend the GIS-grounded South Beach block with surveyed street centerlines, facade-quality architecture, rigged animated NPCs, robust mesh collision, vehicle handling and district chunk streaming.
@@ -63,6 +63,14 @@ Do not describe this repository state as complete. The next milestone should ext
 
 ## South Beach GIS block
 
-The build optionally fetches a geographically bounded GeoJSON extract from Miami-Dade County's 2024 Building_Footprints FeatureServer (layer 32). The origin is 10th Street & Ocean Drive in Miami Beach. County polygons, height, floor count, year-built and building-type fields generate batched metre-scale building massing. A single static Rapier triangle-mesh collider follows the resulting outlines and holes rather than oversized AABB boxes. This remains footprint-based massing rather than photogrammetry or LOD2 facade geometry.
+The build fetches two geographically bounded public county layers around 10th Street & Ocean Drive. First choice: Miami-Dade's 2015 LOD2 MultiPatch layer (Z-enabled, roof forms and LiDAR / planimetric source flags) is converted into a batched Three.js mesh with metre-relative Z and one matching static Rapier triangle-mesh collider. Second choice: unmatched buildings are filled from Miami-Dade's 2024 Building_Footprints layer 32, using BLDG_HEIGHT in US survey feet converted to metres, with FLOORS as a fallback. A live build audit compares the LOD2 Z ranges with HEIGHT / BLDG_HEIGHT attributes by UNIQUEID and reports the inferred unit; an inconclusive vintage or ID match is explicitly shown rather than silently treated as proof. The LOD2 mesh receives CC0 photogrammetry-derived PaintedPlaster017 PBR surface maps and batched glass window panels. These surface textures are not photographs of named Miami facades. This is real county LOD2 geometry, not a fully textured aerial photogrammetric city mesh.
 
 If the public ArcGIS service is unavailable during a build, the project keeps the existing CC0 Art Deco GLB fallback models. The runtime status label distinguishes the county-GIS path from the fallback. The data source, attribution and current height-unit assumption are documented in CREDITS_AND_LICENSES.md.
+
+
+## Real 3D building source and height audit
+
+- LOD2 primary source: Miami-Dade County's MiamiBeach_3DModel_WSL1 MultiPatch FeatureServer layer 1. The county description identifies 2015 building models, LiDAR/planimetric source flags, Z coordinates, and roof-form detail such as eaves, gables and slopes.
+- Gap-fill source: Miami-Dade County's 2024 Building_Footprints layer 32. The build interprets BLDG_HEIGHT as US survey feet and converts it to metres; FLOORS is used only if height is missing. This is supported by the field's Miami data documentation and the EPSG:6438 / ESRI:103022 Florida East US-survey-foot spatial reference. A local matched-building audit compares the value with LOD2 Z ranges and records whether it confirms or remains inconclusive.
+- Surface maps: ambientCG PaintedPlaster017 1K CC0 PBR; the page identifies its material capture technique as surface photogrammetry. It is a generic plaster surface material, not a scan of a Miami building.
+- Run `npm run test:geo` to query both services, generate the Z-height comparison report and validate the live LOD2 geometry.

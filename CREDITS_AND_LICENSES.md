@@ -37,10 +37,19 @@ The asset pages publish the materials under CC0. ZIP downloads are requested by 
 
 - Miami-Dade County, 2024 Building_Footprints FeatureServer, layer 32: https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32
 - The county layer exposes polygon footprints and the BLDG_HEIGHT, FLOORS, YEAR_BUILT, BLDG_TYPE and SOURCE fields. The service was updated in December 2025 and describes its source as the county BuildingFootprint2D data, with 2018 LiDAR-derived features and a 2024 planimetric update. See the [official layer metadata](https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32) and the [Miami-Dade dataset record](https://gdsc.idsc.miami.edu/detail/mdc_building_footprints).
-- The current query is limited to the 10th Street & Ocean Drive area in South Beach. The mesh is an extrusion of county 2D footprints, not a photogrammetric scan or full LOD2 model. BLDG_HEIGHT is converted from feet to metres; FLOORS provides a conservative fallback when no positive height is supplied.
-- A secondary public data description identifies Miami BLDG_HEIGHT as a height-in-feet field; the layer's projected spatial reference is also reported in feet. The field unit should still be reconfirmed before scaling this pipeline across every district.
+- The current 2D query is limited to the 10th Street & Ocean Drive area in South Beach and is used only to fill gaps not represented in the 3D layer. BLDG_HEIGHT is treated as US survey feet and converted to metres; FLOORS provides a conservative fallback when no positive height is supplied.
+- Unit evidence: the county layer uses ESRI:103022 / EPSG:6438, NAD83(2011) StatePlane Florida East (US survey feet), and a public Miami building-data description identifies BLDG_HEIGHT as feet. The build also compares matched UNIQUEID records against the 2015 LOD2 geometry's Z ranges. The machine-readable report at assets/geo/south-beach-height-unit-audit.json records sample counts, median ratios and whether the local comparison confirms the unit. A low sample or vintage mismatch is marked inconclusive, not described as proof.
 - Map origin reference: 10th St. & Ocean Dr., Miami Beach, coordinates 25.78050, -80.13053 (Florida public beach access record).
 
 ## Project code
 
 Original game code in this repository is maintained for the MIAMI — After Hours project. Third-party assets and libraries remain subject to their respective licenses. Do not remove this file or the upstream license/attribution terms.
+
+
+## Miami-Dade 3D LOD2 MultiPatch buildings
+
+- Miami-Dade County, MiamiBeach_3DModel_WSL1, Buildings3D_MiamiBeach layer 1: https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1
+- The layer is a Z-enabled esriGeometryMultiPatch model of Miami Beach planimetric buildings from 2015. The service documentation describes roof forms including eaves, gables and slopes; SOURCE values distinguish LiDAR-derived (L) and Miami-Dade planimetric (P) source features. The source spatial reference is Web Mercator with metre units.
+- The query is clipped to the South Beach game block around 10th Street & Ocean Drive. Geometry is requested as GeoJSON with Z coordinates, converted into batched Three.js triangle geometry and a matching static Rapier trimesh. The model is LOD2 building geometry, not a complete photo-textured aerial city mesh.
+- Attribution: Miami-Dade County Information Technology Department.
+- Official layer documentation: https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1
