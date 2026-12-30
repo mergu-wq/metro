@@ -221,6 +221,7 @@ export function createWetPuddle(scene) {
       clipBias: 0.002,
       textureWidth: spec.resolution,
       textureHeight: spec.resolution,
+      multisample: 0,
       color: index === 0 ? 0x697d82 : 0x596f75
     });
     reflector.rotation.x = -Math.PI / 2;
