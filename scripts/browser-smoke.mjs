@@ -71,15 +71,19 @@ try {
   await page.locator("#start-btn").click();
   await page.evaluate(() => {
     document.exitPointerLock?.();
-    document.getElementById("weather-btn")?.click();
-    const rainLabel = document.getElementById("weather-btn")?.textContent;
+    const weatherButton = document.getElementById("weather-btn");
+    const weatherStates = [];
+    for (let index = 0; index < 4; index++) {
+      weatherButton?.click();
+      weatherStates.push(weatherButton?.dataset.weather);
+    }
     document.getElementById("time-btn")?.click();
     document.getElementById("cinema-btn")?.click();
     const cinemaOff = document.getElementById("cinema-btn")?.getAttribute("aria-pressed");
     document.getElementById("cinema-btn")?.click();
     const cinemaOn = document.getElementById("cinema-btn")?.getAttribute("aria-pressed");
-    if (rainLabel !== "CLEAR WEATHER" || cinemaOff !== "false" || cinemaOn !== "true") {
-      throw new Error("HUD weather / day-night / cinematic state did not update");
+    if (weatherStates.join(",") !== "mist,rain,storm,clear" || cinemaOff !== "false" || cinemaOn !== "true") {
+      throw new Error("HUD weather profile cycle / day-night / cinematic state did not update: " + weatherStates.join(","));
     }
   });
   await page.waitForTimeout(2200);

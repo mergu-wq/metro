@@ -100,6 +100,12 @@
       ]
     },
     {
+      "name": "MetalPlates006_1K-JPG",
+      "source": "ambientCG",
+      "license": "CC0",
+      "maps": ["Color", "NormalGL", "Roughness", "Metalness", "AmbientOcclusion", "Displacement"]
+    },
+    {
       "name": "Ground055S_1K-JPG",
       "source": "ambientCG",
       "license": "CC0",
@@ -162,8 +168,10 @@
     "Public Miami-Dade street GIS and OpenStreetMap Overpass downloads use bounded exponential retries for transient network failures and retryable HTTP statuses; permanent HTTP errors remain visible and street validation still blocks incomplete centerline data.",
     "Miami-Dade county-wide EdgeOfPavement layer 104 is queried after the newer Rickenbacker 2022 candidate returns no South Beach features; its 2013 orthophoto planimetry is matched to street centrelines.",
     "The active county pavement-edge source traces planimetric road boundaries updated from 2013 orthophotography inside the UDB (2012 outside it); it does not provide surveyed curb heights or sidewalk polygons.",
-    "The Atlantic water is a GPU ShaderMaterial with four animated wave scales, analytic surface normals, Fresnel sky response, sun specular, depth tint and animated shore foam; wave animation no longer recomputes every water vertex normal on the CPU.",
-    "The cinematic post-process adds a restrained teal/warm grade, vignette, fine film grain and camera-projected sun flare, with day/night/rain profiles and a CINEMA ON/OFF HUD switch.",
+    "MetalPlates006 ambientCG CC0 PBR supplies mapped color, normal, roughness and metalness for street hardware, with ambient occlusion and subtle displacement/bump relief where supplied.",
+    "The Atlantic water is a GPU ShaderMaterial with four animated wave scales, analytic surface normals, Fresnel sky response, sun specular, depth tint and animated shore foam; wind and storm intensity drive larger wave motion without CPU normal recomputation.",
+    "The unified v0.12 graphics profile controls clear, sea-mist, tropical-rain and storm lighting, fog, wind, water agitation, SSAO, emissive bloom threshold, atmospheric screen-space light scattering, rain streaks and speed-reactive camera FOV.",
+    "Street lamps, lamp arms, housings and beach loungers / umbrellas are batched with InstancedMesh; street emitters use restrained emissive surfaces instead of point-light spill. Three rain-only road reflectors provide localized planar puddle reflections.",
     "Rain now activates a real planar street reflection and physical clearcoat response on asphalt / paved surfaces; the planar reflector remains disabled in dry weather.",
     "3D model and ambientCG archive downloads use a 45-second per-attempt timeout with four bounded exponential-backoff attempts, preventing an unresponsive asset host from stalling the Pages build indefinitely."
   ],

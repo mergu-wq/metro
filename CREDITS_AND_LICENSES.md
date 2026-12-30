@@ -19,8 +19,9 @@ Direct GLB endpoints are declared in scripts/fetch-assets.mjs. These are generic
 
 - Asphalt001 1K JPG — https://ambientcg.com/view?id=Asphalt001
 - Concrete047A 1K JPG — https://ambientcg.com/view?id=Concrete047A
+- Metal Plates 006 1K JPG — https://ambientcg.com/view?id=MetalPlates006
 
-The asset pages publish the materials under CC0. ZIP downloads are requested by scripts/fetch-assets.mjs; selected Color, NormalGL, Roughness and AmbientOcclusion maps are stored in assets/materials/ when present.
+The asset pages publish the materials under CC0. ZIP downloads are requested by scripts/fetch-assets.mjs; selected Color, NormalGL, Roughness, Metalness, AmbientOcclusion and Displacement maps are stored in assets/materials/ when present. Metal Plates 006 supplies mapped metallic response and relief for instanced street hardware; unavailable optional channels remain absent rather than being fabricated.
 
 ## Runtime libraries
 

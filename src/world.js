@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import { addGround, addStaticBuildingBox, addStaticTrimesh, createVehicleBody } from "./physics.js";
 import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGround } from "./geo-projection.js";
 import { buildStreetRibbon, cleanStreetPath, offsetStreetPath, createPavementEdgeIndex, samplePavementEdgeWidths, offsetStreetPathByWidths, buildPavementRibbon } from "./street-network.js";
@@ -29,7 +30,9 @@ function loadPbr(prefix, repeatX, repeatY) {
     color: load("color", THREE.SRGBColorSpace),
     normal: load("normal"),
     roughness: load("roughness"),
-    ao: prefix === "concrete" ? load("ao") : null
+    ao: ["concrete", "pavers", "deck", "sand"].includes(prefix) ? load("ao") : null,
+    metalness: prefix === "metal" ? load("metalness") : null,
+    displacement: ["asphalt", "metal"].includes(prefix) ? load("displacement") : null
   };
 }
 function addRoadMark(scene, x, z, width, depth, material) {
@@ -37,21 +40,6 @@ function addRoadMark(scene, x, z, width, depth, material) {
   mesh.position.set(x, 0.014, z);
   mesh.receiveShadow = true;
   scene.add(mesh);
-}
-function makeLamp(scene, x, z, lamps) {
-  const metal = new THREE.MeshStandardMaterial({ color: 0x202a2b, metalness: 0.72, roughness: 0.38 });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.12, 6.4, 10), metal);
-  pole.position.set(x, 3.2, z); pole.castShadow = true; scene.add(pole);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.075, 0.075), metal);
-  arm.position.set(x + 0.53, 6.2, z); scene.add(arm);
-  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.13, 0.3),
-    new THREE.MeshStandardMaterial({ color: 0x263031, metalness: 0.55, roughness: 0.32 }));
-  housing.position.set(x + 1.05, 6.15, z); scene.add(housing);
-  const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16),
-    new THREE.MeshBasicMaterial({ color: 0xffd8a0, side: THREE.DoubleSide }));
-  emitter.rotation.x = -Math.PI / 2; emitter.position.set(x + 1.05, 6.07, z); scene.add(emitter);
-  const light = new THREE.PointLight(0xffc98d, 1.65, 10, 2);
-  light.position.set(x + 1.05, 5.95, z); scene.add(light); lamps.push(light);
 }
 function addNeon(scene, x, y, z, label) {
   const group = new THREE.Group();
@@ -66,12 +54,16 @@ function addNeon(scene, x, y, z, label) {
   ctx.fillText(label, 256, 64);
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.7, 0.82),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false }));
+    new THREE.MeshStandardMaterial({
+      map: texture, emissiveMap: texture, emissive: 0xff4f93,
+      emissiveIntensity: 1.65, roughness: 0.46, metalness: 0.04,
+      transparent: true, side: THREE.DoubleSide
+    }));
   sign.position.z = 0.095; group.add(sign);
   group.position.set(x, y, z); scene.add(group);
-  const glow = new THREE.PointLight(0xff4f93, 2.2, 8, 2);
-  glow.position.set(x, y, z + 1); scene.add(glow);
+  return group;
 }
+
 function normalizeModel(root, targetHeight) {
   root.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(root);
@@ -126,18 +118,34 @@ async function addInstancedPalms(scene, placements) {
   });
   return instances;
 }
-function addStreetFurniture(scene, lamps) {
+function addStreetFurniture(scene, lamps, metalMaterial) {
+  const placements = [];
   for (let x = -78; x <= 82; x += 32) {
-    makeLamp(scene, x, -12.1, lamps);
-    makeLamp(scene, x + 16, 12.1, lamps);
+    placements.push({ x, z: -12.1, yaw: 0 });
+    placements.push({ x: x + 16, z: 12.1, yaw: Math.PI });
   }
-  addNeon(scene, -30, 10.4, -22.5, "OCEAN");
-  addNeon(scene, 31, 11.4, 22.5, "MOTEL");
-  const bollardMat = new THREE.MeshStandardMaterial({ color: 0x555e5b, metalness: 0.68, roughness: 0.4 });
+  addInstancedStreetLampBatch(scene, placements, lamps, metalMaterial);
+  lamps.push(addNeon(scene, -30, 10.4, -22.5, "OCEAN"));
+  lamps.push(addNeon(scene, 31, 11.4, 22.5, "MOTEL"));
+
+  const bollardCount = 84;
+  const bollards = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.11, 0.13, 0.82, 10),
+    new THREE.MeshStandardMaterial({ color: 0x555e5b, metalness: 0.68, roughness: 0.4 }),
+    bollardCount
+  );
+  const dummy = new THREE.Object3D();
+  let index = 0;
   for (let x = -82; x <= 82; x += 4) for (const z of [-10.2, 10.2]) {
-    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.82, 10), bollardMat);
-    bollard.position.set(x, 0.41, z); bollard.castShadow = true; scene.add(bollard);
+    dummy.position.set(x, 0.41, z);
+    dummy.updateMatrix();
+    bollards.setMatrixAt(index++, dummy.matrix);
   }
+  bollards.count = index;
+  bollards.instanceMatrix.needsUpdate = true;
+  bollards.castShadow = true;
+  bollards.name = "Instanced Ocean Drive promenade bollards";
+  scene.add(bollards);
 }
 
 function ringToPath(ring, PathClass) {
@@ -474,8 +482,8 @@ function addNauticalPorthole(scene, face, seed) {
     .addScaledVector(face.normal, 0.12);
   const glass = new THREE.Mesh(new THREE.CircleGeometry(0.46, 28),
     new THREE.MeshPhysicalMaterial({
-      color: 0x284c58, metalness: 0.5, roughness: 0.18,
-      clearcoat: 0.86, clearcoatRoughness: 0.13, side: THREE.DoubleSide
+      color: 0x284c58, metalness: 0.035, roughness: 0.13, ior: 1.48,
+      clearcoat: 0.94, clearcoatRoughness: 0.09, side: THREE.DoubleSide
     }));
   glass.position.copy(center); glass.quaternion.copy(quaternion);
   glass.name = "Streamline Moderne porthole glazing"; scene.add(glass);
@@ -726,6 +734,7 @@ function createLod2Geometry(positions, uvs, colors = null) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("uv2", new THREE.Float32BufferAttribute(uvs, 2));
   if (colors?.length === positions.length) {
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   }
@@ -944,9 +953,9 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   const rooftopCount = addRooftopEquipment(scene, rooftopPlacements);
   const detailLodChunks = [];
   const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color: 0x6b8d99, metalness: 0.48, roughness: 0.16, clearcoat: 0.9,
-    clearcoatRoughness: 0.12, emissive: 0x071821, emissiveIntensity: 0.16,
-    side: THREE.DoubleSide
+    color: 0x6b8d99, metalness: 0.025, roughness: 0.12,
+    clearcoat: 0.96, clearcoatRoughness: 0.085, ior: 1.48,
+    emissive: 0x071821, emissiveIntensity: 0.11, side: THREE.DoubleSide
   });
   const trimMaterial = new THREE.MeshStandardMaterial({
     color: 0xb9a17f, metalness: 0.34, roughness: 0.52, side: THREE.DoubleSide
@@ -1012,6 +1021,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     const roofMaps = loadPbr("concrete", 1, 1);
     const roofMaterial = new THREE.MeshStandardMaterial({
       map: roofMaps.color, normalMap: roofMaps.normal, roughnessMap: roofMaps.roughness,
+      aoMap: roofMaps.ao, aoMapIntensity: 0.58,
       color: 0xc9c0b0, vertexColors: true, roughness: 0.9, metalness: 0.015,
       side: THREE.DoubleSide
     });
@@ -1377,30 +1387,64 @@ function pointAlongStreet(points, distance) {
   return null;
 }
 
-function addStaticStreetLamp(scene, x, z, yaw = 0, lamps = []) {
+function addInstancedStreetLampBatch(scene, placements, lampGroups, metalMaterial) {
+  if (!placements.length) return null;
   const group = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: 0x263235, metalness: 0.68, roughness: 0.42 });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 5.4, 8), metal);
-  pole.position.y = 2.7; group.add(pole);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.065, 0.065), metal);
-  arm.position.set(0.38, 5.18, 0); group.add(arm);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.24), metal);
-  head.position.set(0.78, 5.14, 0); group.add(head);
-  const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.13),
-    new THREE.MeshBasicMaterial({ color: 0xffd2a0 }));
-  emitter.rotation.x = -Math.PI / 2; emitter.position.set(0.78, 5.07, 0); group.add(emitter);
-  group.position.set(x, 0, z); group.rotation.y = yaw; scene.add(group);
-  const light = new THREE.PointLight(0xffc98d, 1.05, 9.5, 2);
-  light.position.set(x + Math.cos(yaw) * 0.78, 4.95, z - Math.sin(yaw) * 0.78);
-  scene.add(light); lamps.push(light);
-  return light;
+  group.name = "Instanced South Beach street-light hardware";
+  const build = (geometry, material, transform, name, castShadow = true) => {
+    if (geometry.attributes.uv && !geometry.attributes.uv2) {
+      geometry.setAttribute("uv2", geometry.attributes.uv.clone());
+    }
+    const mesh = new THREE.InstancedMesh(geometry, material, placements.length);
+    mesh.name = name;
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    placements.forEach((placement, index) => {
+      dummy.position.set(placement.x, 0, placement.z);
+      dummy.rotation.set(0, placement.yaw || 0, 0);
+      dummy.scale.setScalar(1);
+      transform(dummy, placement);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+    return mesh;
+  };
+  build(new THREE.CylinderGeometry(0.055, 0.085, 5.4, 12, 6), metalMaterial,
+    (dummy) => { dummy.position.y = 2.7; },
+    "Instanced lamp poles with mapped metal PBR");
+  build(new THREE.BoxGeometry(0.9, 0.065, 0.065), metalMaterial,
+    (dummy) => { dummy.translateX(0.38); dummy.position.y = 5.18; },
+    "Instanced lamp arms");
+  build(new THREE.BoxGeometry(0.38, 0.12, 0.24), metalMaterial,
+    (dummy) => { dummy.translateX(0.78); dummy.position.y = 5.14; },
+    "Instanced lamp housings");
+  const emitterMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffc987, emissive: 0xffb56f, emissiveIntensity: 0.42,
+    roughness: 0.32, metalness: 0, side: THREE.DoubleSide
+  });
+  build(new THREE.PlaneGeometry(0.26, 0.13), emitterMaterial,
+    (dummy) => {
+      dummy.translateX(0.78);
+      dummy.position.y = 5.07;
+      dummy.rotation.order = "YXZ";
+      dummy.rotation.x = -Math.PI / 2;
+    },
+    "Instanced low-output street-lamp emitters", false);
+  scene.add(group);
+  lampGroups.push(group);
+  return group;
 }
-
-function addStreetNameSign(scene, x, z, name, yaw = 0) {
+function addStreetNameSign(scene, x, z, name, yaw = 0, metalMaterial = null) {
   if (!name || name.length > 34) return;
   const group = new THREE.Group();
-  const postMaterial = new THREE.MeshStandardMaterial({ color: 0x303d3d, metalness: 0.6, roughness: 0.4 });
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 3.25, 8), postMaterial);
+  const postMaterial = metalMaterial || new THREE.MeshStandardMaterial({ color: 0x303d3d, metalness: 0.6, roughness: 0.4 });
+  const postGeometry = new THREE.CylinderGeometry(0.045, 0.06, 3.25, 8, 6);
+  postGeometry.setAttribute("uv2", postGeometry.attributes.uv.clone());
+  const post = new THREE.Mesh(postGeometry, postMaterial);
   post.position.y = 1.62; group.add(post);
   const signCanvas = document.createElement("canvas");
   signCanvas.width = 512; signCanvas.height = 96;
@@ -1462,7 +1506,7 @@ function addOceanDriveCafeTerraces(scene, placements) {
   }
 }
 
-async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, onStatus) {
+async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, metalMaterial, onStatus) {
   const url = new URL("../assets/geo/south-beach-streets.geojson", import.meta.url);
   const response = await fetch(url, { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade county street centerlines unavailable (" + response.status + ")");
@@ -1471,7 +1515,7 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
     throw new Error("Miami-Dade street data is not a GeoJSON FeatureCollection");
   }
   const roadGeometries = [], sidewalkGeometries = [];
-  const lamps = [], cafePlacements = [], parkingPlacements = [];
+  const lamps = [], lampPlacements = [], cafePlacements = [], parkingPlacements = [];
   const pavementEdgePaths = [];
   let pavementEdgeFeatureCount = 0;
   let pavementEdgeIndex = null;
@@ -1640,11 +1684,11 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
       const x = sample.x + normal.x * offset * side;
       const z = sample.z + normal.z * offset * side;
       if (isMajor && lampCount < 12) {
-        addStaticStreetLamp(scene, x, z, Math.atan2(-sample.tangent.z, sample.tangent.x), lamps);
+        lampPlacements.push({ x, z, yaw: Math.atan2(-sample.tangent.z, sample.tangent.x) });
         lampCount++;
       }
       if (isMajor && signCount < 14 && index === 0) {
-        addStreetNameSign(scene, x + normal.x * 1.1, z + normal.z * 1.1, path.name);
+        addStreetNameSign(scene, x + normal.x * 1.1, z + normal.z * 1.1, path.name, 0, metalMaterial);
         signCount++;
       }
       if (treePlacements.length < 128 && index % 2 === 0 && !isMajor) {
@@ -1678,6 +1722,7 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
       }
     }
   }
+  addInstancedStreetLampBatch(scene, lampPlacements, lamps, metalMaterial);
   addOceanDriveCafeTerraces(scene, cafePlacements);
   console.info("[Miami streets] " + paths.length + " centerline segments, " +
     pavementEdgeMatchedRoads + " roads with 2022 pavement-edge width matches, " +
@@ -1865,29 +1910,72 @@ function addLummusPark(scene) {
 }
 
 function addBeachFurniture(scene) {
+  const umbrellaCount = 24;
+  const chairCount = umbrellaCount * 2;
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0xe7ddc8, roughness: 0.8 });
   const chairMaterial = new THREE.MeshStandardMaterial({ color: 0xd8dfd8, roughness: 0.74 });
   const umbrellaColors = [0xe8d1ae, 0x327b7a, 0xc96e5e, 0xf0e8d5];
-  for (let index = 0; index < 24; index++) {
+  const poles = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.035, 0.045, 2.05, 8, 2), poleMaterial, umbrellaCount
+  );
+  const canopyMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.76, side: THREE.DoubleSide
+  });
+  const canopies = new THREE.InstancedMesh(
+    new THREE.ConeGeometry(1.65, 0.48, 12, 2), canopyMaterial, umbrellaCount
+  );
+  const beds = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.72, 0.1, 1.72), chairMaterial, chairCount
+  );
+  const backs = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.72, 0.08, 0.8), chairMaterial, chairCount
+  );
+  const dummy = new THREE.Object3D();
+  const base = new THREE.Vector3();
+  const rotateOffset = (localX, localZ, yaw) =>
+    new THREE.Vector3(localX, 0, localZ).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+
+  for (let index = 0; index < umbrellaCount; index++) {
     const x = 47 + (index % 4) * 10.2 + (index % 2) * 1.5;
     const z = -255 + Math.floor(index / 4) * 102 + (index % 3) * 8;
-    const group = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.05, 7), poleMaterial);
-    pole.position.y = 1.03; group.add(pole);
-    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.65, 0.48, 10), new THREE.MeshStandardMaterial({
-      color: umbrellaColors[index % umbrellaColors.length], roughness: 0.76, side: THREE.DoubleSide
-    }));
-    canopy.position.y = 2.02; group.add(canopy);
+    const yaw = (index % 3) * 0.18;
+    base.set(x, 0, z);
+
+    dummy.position.copy(base).add(new THREE.Vector3(0, 1.03, 0));
+    dummy.rotation.set(0, yaw, 0); dummy.updateMatrix();
+    poles.setMatrixAt(index, dummy.matrix);
+
+    dummy.position.copy(base).add(new THREE.Vector3(0, 2.02, 0));
+    dummy.rotation.set(0, yaw, 0); dummy.updateMatrix();
+    canopies.setMatrixAt(index, dummy.matrix);
+    canopies.setColorAt(index, new THREE.Color(umbrellaColors[index % umbrellaColors.length]));
+
     for (let chair = 0; chair < 2; chair++) {
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 1.72), chairMaterial);
-      bed.position.set((chair - 0.5) * 1.85, 0.25, 1.52); bed.rotation.x = -0.08;
-      bed.castShadow = true; group.add(bed);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.8), chairMaterial);
-      back.position.set((chair - 0.5) * 1.85, 0.55, 2.1); back.rotation.x = -0.36;
-      group.add(back);
+      const slot = index * 2 + chair;
+      const side = (chair - 0.5) * 1.85;
+      const bedOffset = rotateOffset(side, 1.52, yaw);
+      dummy.position.set(x + bedOffset.x, 0.25, z + bedOffset.z);
+      dummy.rotation.set(-0.08, yaw, 0); dummy.updateMatrix();
+      beds.setMatrixAt(slot, dummy.matrix);
+
+      const backOffset = rotateOffset(side, 2.1, yaw);
+      dummy.position.set(x + backOffset.x, 0.55, z + backOffset.z);
+      dummy.rotation.set(-0.36, yaw, 0); dummy.updateMatrix();
+      backs.setMatrixAt(slot, dummy.matrix);
     }
-    group.position.set(x, 0, z); group.rotation.y = (index % 3) * 0.18; scene.add(group);
   }
+  for (const mesh of [poles, canopies, beds, backs]) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+  poles.name = "Instanced Miami Beach umbrella poles";
+  canopies.name = "Instanced color-varied beach umbrellas";
+  beds.name = "Instanced beach lounger cushions";
+  backs.name = "Instanced beach lounger backs";
+
   addBeachTower(scene, 79, -285, 3);
   addBeachTower(scene, 79, -95, 4);
   addBeachTower(scene, 79, 95, 5);
@@ -1896,9 +1984,13 @@ function addBeachFurniture(scene) {
 
 const ATLANTIC_WATER_VERTEX_SHADER = `
   uniform float uTime;
+  uniform float uStorm;
+  uniform mat4 uReflectionMatrix;
+  uniform vec2 uWind;
   varying vec3 vWorldPosition;
   varying vec3 vWorldNormal;
   varying vec2 vWaveUv;
+  varying vec4 vReflectionCoord;
   float waveHeight(vec2 p, float t) {
     return sin(p.x * 0.055 + t * 0.62) * 0.18
       + sin(p.y * 0.11 - t * 0.48) * 0.085
@@ -1907,19 +1999,21 @@ const ATLANTIC_WATER_VERTEX_SHADER = `
   }
   void main() {
     vec3 displaced = position;
-    vec2 p = position.xy;
-    float t = uTime;
-    displaced.z += waveHeight(p, t);
-    float slopeX = cos(p.x * 0.055 + t * 0.62) * 0.055 * 0.18
+    float t = uTime * (1.0 + uStorm * 0.52);
+    vec2 p = position.xy - uWind * uTime * 0.045;
+    float stormGain = 1.0 + uStorm * 0.62;
+    displaced.z += waveHeight(p, t) * stormGain;
+    float slopeX = (cos(p.x * 0.055 + t * 0.62) * 0.055 * 0.18
       + cos((p.x + p.y) * 0.19 + t * 0.83) * 0.19 * 0.04
-      + cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.42 * 0.012;
-    float slopeY = cos(p.y * 0.11 - t * 0.48) * 0.11 * 0.085
+      + cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.42 * 0.012) * stormGain;
+    float slopeY = (cos(p.y * 0.11 - t * 0.48) * 0.11 * 0.085
       + cos((p.x + p.y) * 0.19 + t * 0.83) * 0.19 * 0.04
-      - cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.37 * 0.012;
+      - cos(p.x * 0.42 - p.y * 0.37 + t * 1.8) * 0.37 * 0.012) * stormGain;
     vec3 localNormal = normalize(vec3(-slopeX, -slopeY, 1.0));
     vec4 worldPosition = modelMatrix * vec4(displaced, 1.0);
     vWorldPosition = worldPosition.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * localNormal);
+    vReflectionCoord = uReflectionMatrix * worldPosition;
     vWaveUv = p * 0.035;
     gl_Position = projectionMatrix * viewMatrix * worldPosition;
   }
@@ -1927,12 +2021,15 @@ const ATLANTIC_WATER_VERTEX_SHADER = `
 
 const ATLANTIC_WATER_FRAGMENT_SHADER = `
   uniform float uTime;
+  uniform sampler2D uReflectionMap;
   uniform float uDay;
   uniform float uRain;
+  uniform float uStorm;
   uniform vec3 uSunDirection;
   varying vec3 vWorldPosition;
   varying vec3 vWorldNormal;
   varying vec2 vWaveUv;
+  varying vec4 vReflectionCoord;
   void main() {
     vec3 normal = normalize(vWorldNormal);
     vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
@@ -1948,13 +2045,17 @@ const ATLANTIC_WATER_FRAGMENT_SHADER = `
     float fresnel = pow(1.0 - max(dot(normal, viewDirection), 0.0), 4.0);
     vec3 reflectedSky = mix(vec3(0.012, 0.034, 0.068), vec3(0.34, 0.56, 0.65), uDay);
     color = mix(color, reflectedSky, fresnel * 0.48);
+    vec3 planarReflection = texture2DProj(uReflectionMap, vReflectionCoord).rgb;
+    color = mix(color, planarReflection, clamp(fresnel * 0.58 + 0.035, 0.0, 0.64));
     float specularPower = mix(128.0, 28.0, uRain);
+    specularPower = mix(specularPower, 18.0, uStorm * 0.72);
     float specular = pow(max(dot(reflect(-sunDirection, normal), viewDirection), 0.0), specularPower);
     color += vec3(1.0, 0.77, 0.55) * specular * mix(0.22, 0.065, uRain) * mix(0.24, 1.0, uDay);
     float rippleLines = sin(vWorldPosition.x * 0.23 + vWorldPosition.z * 0.31 + uTime * 1.2);
     float microTexture = sin(vWorldPosition.x * 0.72 - vWorldPosition.z * 0.48 + uTime * 2.1);
     color += vec3(0.012, 0.027, 0.034) * rippleLines * 0.22;
     color += vec3(0.018, 0.033, 0.039) * microTexture * 0.08;
+    color += vec3(0.012, 0.028, 0.036) * sin(vWorldPosition.x * 0.095 - vWorldPosition.z * 0.12 + uTime * 2.7) * uStorm * 0.055;
     float shoreLine = 103.0 + sin(vWorldPosition.z * 0.055 + uTime * 0.56) * 1.1;
     float shoreDistance = abs(vWorldPosition.x - shoreLine);
     float shoreBand = 1.0 - smoothstep(0.28, 3.4, shoreDistance);
@@ -1971,10 +2072,14 @@ const ATLANTIC_WATER_FRAGMENT_SHADER = `
 
 function addBeachDistrict(scene, deckMaterial, sandMaterial) {
   addLummusPark(scene);
-  const boardwalk = new THREE.Mesh(new THREE.PlaneGeometry(7, 650), deckMaterial);
+  const boardwalkGeometry = new THREE.PlaneGeometry(7, 650);
+  boardwalkGeometry.setAttribute("uv2", boardwalkGeometry.attributes.uv.clone());
+  const boardwalk = new THREE.Mesh(boardwalkGeometry, deckMaterial);
   boardwalk.rotation.x = -Math.PI / 2;
   boardwalk.position.set(31, 0.026, 0); boardwalk.receiveShadow = true; scene.add(boardwalk);
-  const sand = new THREE.Mesh(new THREE.PlaneGeometry(74, 650), sandMaterial);
+  const sandGeometry = new THREE.PlaneGeometry(74, 650);
+  sandGeometry.setAttribute("uv2", sandGeometry.attributes.uv.clone());
+  const sand = new THREE.Mesh(sandGeometry, sandMaterial);
   sand.rotation.x = -Math.PI / 2;
   sand.position.set(66, -0.105, 0); sand.receiveShadow = true; scene.add(sand);
 
@@ -1992,11 +2097,31 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
   }
 
   const waterGeometry = new THREE.PlaneGeometry(540, 680, 110, 136);
+  const waterReflector = new Reflector(new THREE.PlaneGeometry(540, 680), {
+    clipBias: 0.003,
+    textureWidth: 512,
+    textureHeight: 512,
+    multisample: 0,
+    color: 0x405c65
+  });
+  waterReflector.rotation.x = -Math.PI / 2;
+  waterReflector.position.set(370, -0.72, 0);
+  // Render the capture first as a depth-write-free underlay; the displaced ocean surface covers it.
+  waterReflector.material.transparent = false;
+  waterReflector.material.depthWrite = false;
+  waterReflector.renderOrder = -1;
+  waterReflector.name = "Atlantic planar scene reflection capture";
+  scene.add(waterReflector);
+
   const waterMaterial = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
+      uReflectionMap: { value: waterReflector.getRenderTarget().texture },
+      uReflectionMatrix: { value: waterReflector.material.uniforms.textureMatrix.value },
       uDay: { value: 0 },
       uRain: { value: 0 },
+      uStorm: { value: 0 },
+      uWind: { value: new THREE.Vector2(0.34, 0.16) },
       uSunDirection: { value: new THREE.Vector3(-76, 132, 104).normalize() }
     },
     vertexShader: ATLANTIC_WATER_VERTEX_SHADER,
@@ -2009,17 +2134,34 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
   water.rotation.x = -Math.PI / 2;
   water.position.set(370, -0.15, 0);
   water.receiveShadow = true;
-  water.name = "Atlantic procedural water — Fresnel reflections, multi-scale waves and shoreline foam";
+  water.name = "Atlantic water — real planar scene reflection, Fresnel, multi-scale waves and shoreline foam";
   scene.add(water);
+  const renderPlanarCapture = waterReflector.onBeforeRender;
+  waterReflector.onBeforeRender = function(renderer, activeScene, activeCamera) {
+    const wasVisible = water.visible;
+    water.visible = false;
+    try {
+      renderPlanarCapture.call(this, renderer, activeScene, activeCamera);
+      waterMaterial.uniforms.uReflectionMap.value = this.material.uniforms.tDiffuse.value;
+      waterMaterial.uniforms.uReflectionMatrix.value.copy(this.material.uniforms.textureMatrix.value);
+    } finally {
+      water.visible = wasVisible;
+    }
+  };
 
   addBeachFurniture(scene);
   return {
     update(elapsed) {
       waterMaterial.uniforms.uTime.value = elapsed;
     },
-    setEnvironment(isDay, isRain) {
+    setEnvironment(isDay, isRain, weather = "clear") {
+      const wind = weather === "storm" ? new THREE.Vector2(7.2, -3.1)
+        : weather === "rain" ? new THREE.Vector2(2.4, -0.7)
+          : weather === "mist" ? new THREE.Vector2(0.18, 0.12) : new THREE.Vector2(0.34, 0.16);
       waterMaterial.uniforms.uDay.value = isDay ? 1 : 0;
       waterMaterial.uniforms.uRain.value = isRain ? 1 : 0;
+      waterMaterial.uniforms.uStorm.value = weather === "storm" ? 1 : 0;
+      waterMaterial.uniforms.uWind.value.copy(wind);
     }
   };
 }
@@ -2031,9 +2173,17 @@ export async function createWorld(scene, physics, onStatus) {
   const pavers = loadPbr("pavers", 8, 7);
   const deck = loadPbr("deck", 4, 92);
   const sandMaps = loadPbr("sand", 38, 190);
+  const metalMaps = loadPbr("metal", 2, 2);
+  const metalMaterial = new THREE.MeshStandardMaterial({
+    map: metalMaps.color, normalMap: metalMaps.normal, roughnessMap: metalMaps.roughness,
+    metalnessMap: metalMaps.metalness, aoMap: metalMaps.ao,
+    bumpMap: metalMaps.displacement, bumpScale: 0.012,
+    color: 0xc7cecb, metalness: 0.84, roughness: 0.48
+  });
   const asphaltMaterial = new THREE.MeshPhysicalMaterial({
     map: asphalt.color, normalMap: asphalt.normal, roughnessMap: asphalt.roughness,
-    aoMap: asphalt.ao, roughness: 0.72, metalness: 0.03, color: 0x92999a,
+    aoMap: asphalt.ao, bumpMap: asphalt.displacement, bumpScale: 0.008,
+    roughness: 0.72, metalness: 0.03, color: 0x92999a,
     clearcoat: 0.06, clearcoatRoughness: 0.62
   });
   const concreteMaterial = new THREE.MeshStandardMaterial({
@@ -2117,7 +2267,7 @@ export async function createWorld(scene, physics, onStatus) {
   let streetNetwork = null;
   try {
     onStatus("Loading Miami-Dade street centerlines and building walkable sidewalks…");
-    streetNetwork = await addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, onStatus);
+    streetNetwork = await addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, metalMaterial, onStatus);
     fallbackStreetGroup.visible = false;
   } catch (error) {
     console.warn("[Miami-Dade streets]", error);
@@ -2192,7 +2342,7 @@ export async function createWorld(scene, physics, onStatus) {
   try { palmInstances = await addInstancedPalms(scene, palmPositions); }
   catch (error) { console.warn("[palm asset]", error); }
   const lamps = [...(streetNetwork?.lamps || [])];
-  addStreetFurniture(scene, lamps);
+  addStreetFurniture(scene, lamps, metalMaterial);
 
   onStatus("Building Lummus Park, timber boardwalk, photogrammetry sand and Atlantic shore…");
   const beachDistrict = addBeachDistrict(scene, deckMaterial, sandMaterial);
@@ -2249,16 +2399,17 @@ export async function createWorld(scene, physics, onStatus) {
     cafeTerraces: streetNetwork?.cafePlacements?.length || 0,
     parkedCars: Math.min(4, streetNetwork?.parkingPlacements?.length || 0),
     palmsLoaded: palmInstances.length > 0,
-    setEnvironment(day, wet) {
-      beachDistrict.setEnvironment(day, wet);
+    setEnvironment(day, wet, weather = "clear") {
+      beachDistrict.setEnvironment(day, wet, weather);
     },
-    setWetness(enabled) {
-      asphaltMaterial.roughness = enabled ? 0.27 : 0.72;
-      asphaltMaterial.clearcoat = enabled ? 0.48 : 0.06;
-      asphaltMaterial.clearcoatRoughness = enabled ? 0.2 : 0.62;
-      sidewalkMaterial.roughness = enabled ? 0.48 : 0.9;
-      deckMaterial.roughness = enabled ? 0.4 : 0.86;
-      concreteMaterial.roughness = enabled ? 0.5 : 0.86;
+    setWetness(enabled, amount = enabled ? 1 : 0) {
+      const wet = THREE.MathUtils.clamp(amount, 0, 1);
+      asphaltMaterial.roughness = THREE.MathUtils.lerp(0.72, 0.2, wet);
+      asphaltMaterial.clearcoat = THREE.MathUtils.lerp(0.06, 0.72, wet);
+      asphaltMaterial.clearcoatRoughness = THREE.MathUtils.lerp(0.62, 0.16, wet);
+      sidewalkMaterial.roughness = THREE.MathUtils.lerp(0.9, 0.46, wet);
+      deckMaterial.roughness = THREE.MathUtils.lerp(0.86, 0.4, wet);
+      concreteMaterial.roughness = THREE.MathUtils.lerp(0.86, 0.5, wet);
     },
     update(dt, elapsed, activeEvidenceIndex = -1, viewerPosition = null) {
       beachDistrict.update(elapsed);

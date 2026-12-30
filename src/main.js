@@ -6,6 +6,7 @@ import {
 import { createWorld } from "./world.js";
 import { createRenderPipeline, createRain, createWetPuddle, setNightEnvironment, createMiamiAtmosphere } from "./effects.js";
 import { normalizeEvidenceState, nextEvidenceIndex, recordEvidence, evidenceProgress } from "./investigation.js";
+import { createGraphicsProfile } from "./graphics-profile.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
@@ -75,7 +76,8 @@ function adaptRenderScale(fps) {
 let physics, player, world, wetPuddle;
 let playing = false, pointerLocked = false, inVehicle = false, journalOpen = false;
 let yaw = 0.12, pitch = -0.04, crouching = false, running = false;
-let rainEnabled = false, isDay = false, cinematicEnabled = true, elapsed = 0, lastFrame = performance.now();
+let rainEnabled = false, isDay = false, cinematicEnabled = true, weatherMode = "clear", elapsed = 0, lastFrame = performance.now();
+const cameraBaseFov = 79;
 let frameSamples = 0, fpsLast = performance.now(), lastInteractScan = 0, toastTimer = 0;
 let vehicleYaw = Math.PI, vehicleSpeed = 0;
 let audioContext = null, footstepBuffer = null, stepDistance = 0;
@@ -336,6 +338,13 @@ function updateCamera(dt) {
     camera.position.set(p.x, p.y + (crouching ? 0.3 : 0.88) + Math.sin(bobPhase) * bobAmount, p.z);
     camera.rotation.set(pitch + Math.sin(bobPhase * 0.5) * bobAmount * 0.16, yaw, Math.sin(bobPhase) * bobAmount * 0.22, "YXZ");
   }
+  const profile = getGraphicsProfile();
+  const targetFov = cameraBaseFov + profile.cameraFovOffset;
+  const nextFov = THREE.MathUtils.damp(camera.fov, targetFov, 3.8, dt);
+  if (Math.abs(nextFov - camera.fov) > 0.015) {
+    camera.fov = nextFov;
+    camera.updateProjectionMatrix();
+  }
 }
 function updateClock() {
   const baseMinutes = Math.floor(elapsed * 0.22);
@@ -343,22 +352,62 @@ function updateClock() {
   const hours = (22 + Math.floor((48 + baseMinutes) / 60)) % 24;
   $("clock").textContent = String(hours).padStart(2, "0") + ":" + String(mins).padStart(2, "0");
 }
-function setRain(enabled) {
-  rainEnabled = enabled; rain.setEnabled(enabled);
-  $("weather-label").textContent = enabled ? "TROPICAL RAIN" : "CLEAR";
-  $("weather-btn").textContent = enabled ? "CLEAR WEATHER" : "RAIN";
-  scene.fog.density = isDay ? (enabled ? 0.0028 : 0.0015) : enabled ? 0.0038 : 0.0026;
-  world?.setWetness?.(enabled);
-  world?.setEnvironment?.(isDay, enabled);
-  wetPuddle?.setWetness?.(enabled);
-  showToast(enabled ? "TROPICAL SHOWER MOVING IN" : "RAIN FRONT HAS PASSED");
+function getPlayerMotion() {
+  if (inVehicle && world?.vehicle) {
+    const x = -Math.sin(vehicleYaw) * vehicleSpeed;
+    const z = -Math.cos(vehicleYaw) * vehicleSpeed;
+    return { x, z, speed: Math.hypot(x, z) };
+  }
+  if (player?.body) {
+    const velocity = player.body.linvel();
+    return { x: velocity.x, z: velocity.z, speed: Math.hypot(velocity.x, velocity.z) };
+  }
+  return { x: 0, z: 0, speed: 0 };
+}
+function getGraphicsProfile() {
+  return createGraphicsProfile({
+    isDay, weather: weatherMode, cinematic: cinematicEnabled,
+    speed: getPlayerMotion().speed
+  });
+}
+function applyEnvironment() {
+  const profile = getGraphicsProfile();
+  rain.setWeather(profile);
+  setNightEnvironment(scene, sun, fill, world?.lamps || [], isDay, weatherMode);
+  world?.setWetness?.(profile.wetness);
+  world?.setEnvironment?.(isDay, profile.rain > 0, weatherMode);
+  wetPuddle?.setWetness?.(profile.wetness > 0, profile.wetness);
+  const labels = { clear: "CLEAR", mist: "SEA MIST", rain: "TROPICAL RAIN", storm: "STORM" };
+  const next = { clear: "MIST", mist: "RAIN", rain: "STORM", storm: "CLEAR" };
+  $("weather-label").textContent = labels[weatherMode];
+  $("weather-btn").textContent = next[weatherMode] + " ▸";
+  $("weather-btn").dataset.weather = weatherMode;
+  $("weather-btn").setAttribute("aria-label", "Current weather: " + labels[weatherMode] + ". Click for " + next[weatherMode].toLowerCase());
+  return profile;
+}
+function setWeather(mode, notify = true) {
+  const allowed = ["clear", "mist", "rain", "storm"];
+  weatherMode = allowed.includes(mode) ? mode : "clear";
+  rainEnabled = weatherMode === "rain" || weatherMode === "storm";
+  applyEnvironment();
+  if (notify) {
+    const messages = {
+      clear: "THE STORM FRONT HAS PASSED",
+      mist: "ATLANTIC SEA MIST ROLLING IN",
+      rain: "TROPICAL SHOWER MOVING IN",
+      storm: "TROPICAL STORM WARNING · HIGH WINDS"
+    };
+    showToast(messages[weatherMode]);
+  }
+}
+function cycleWeather() {
+  const modes = ["clear", "mist", "rain", "storm"];
+  setWeather(modes[(modes.indexOf(weatherMode) + 1) % modes.length]);
 }
 function setDay(enabled) {
   isDay = enabled;
-  setNightEnvironment(scene, sun, fill, world?.lamps || [], enabled);
-  world?.setEnvironment?.(enabled, rainEnabled);
+  applyEnvironment();
   $("clock").textContent = enabled ? "14:20" : "22:48";
-  if (rainEnabled) scene.fog.density = enabled ? 0.0028 : 0.0038;
 }
 function onKeyDown(event) {
   const key = event.key.toLowerCase();
@@ -401,11 +450,12 @@ $("start-btn").addEventListener("click", () => {
   if (canvas.requestPointerLock) canvas.requestPointerLock();
   showToast("MARA VALE · CASE FILE 01 OPENED");
 });
-$("weather-btn").addEventListener("click", () => setRain(!rainEnabled));
+$("weather-btn").addEventListener("click", cycleWeather);
 $("time-btn").addEventListener("click", () => setDay(!isDay));
 $("cinema-btn").addEventListener("click", () => {
   cinematicEnabled = !cinematicEnabled;
   pipeline.setCinematic(cinematicEnabled);
+  applyEnvironment();
   $("cinema-btn").setAttribute("aria-pressed", String(cinematicEnabled));
   $("cinema-btn").textContent = cinematicEnabled ? "CINEMA ON" : "CINEMA OFF";
   showToast(cinematicEnabled ? "CINEMATIC GRADE ENABLED" : "CINEMATIC GRADE DISABLED");
@@ -423,10 +473,7 @@ async function initialize() {
     setLoading("Three.js district, licensed models and street props…");
     world = await createWorld(scene, physics, setLoading);
     wetPuddle = createWetPuddle(scene);
-    wetPuddle.setWetness(rainEnabled);
-    world.setWetness(rainEnabled);
-    world.setEnvironment(isDay, rainEnabled);
-    setNightEnvironment(scene, sun, fill, world.lamps, isDay);
+    applyEnvironment();
     world.interactables.forEach((item) => {
       if (collected[item.index]) { item.collected = true; item.group.visible = false; }
     });
@@ -460,15 +507,15 @@ function loop(now) {
     updateCamera(dt);
     world.update(dt, elapsed, currentMission, camera.position);
     const p = inVehicle && world.vehicle ? world.vehicle.body.translation() : player.body.translation();
-    rain.update(dt, p);
+    rain.update(dt, p, getPlayerMotion(), getGraphicsProfile());
     if (now - lastInteractScan > 120) { updatePrompt(); lastInteractScan = now; }
     updateClock();
     $("mode").textContent = inVehicle ? "DRIVING" : crouching ? "CROUCH" : running ? "SPRINT" : "ON FOOT";
   } else if (world) {
     world.update(dt, elapsed, currentMission, camera.position);
-    rain.update(dt, new THREE.Vector3(0, 1.7, 0));
+    rain.update(dt, new THREE.Vector3(0, 1.7, 0), { x: 0, z: 0 }, getGraphicsProfile());
   }
-  pipeline.update(elapsed, { isDay, rain: rainEnabled, camera, sun });
+  pipeline.update(elapsed, { profile: getGraphicsProfile(), camera, sun });
   pipeline.composer.render();
   frameSamples++;
   if (now - fpsLast >= 600) {
