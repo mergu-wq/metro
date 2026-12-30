@@ -160,8 +160,8 @@
     "Mapped courtyard greens are merged into a shared mesh and sea-grape shrubs are instanced to constrain draw calls as the GIS area expands.",
     "The beach-side park, boardwalk, sand corridor and water surface now extend roughly 650m north-south; road fallback and ground collision extents are enlarged to support the neighboring block footprint.",
     "Public Miami-Dade street GIS and OpenStreetMap Overpass downloads use bounded exponential retries for transient network failures and retryable HTTP statuses; permanent HTTP errors remain visible and street validation still blocks incomplete centerline data.",
-    "Miami-Dade Rickenbacker_Linework_08222025 Edge of Pavement linework is retrieved over the shared South Beach extent and spatially matched to street centreline samples; measured left/right widths drive asphalt ribbons and sidewalk offsets where coverage is sufficient.",
-    "The pavement-edge source traces planimetric road boundaries digitized from 2022 orthophotography; it does not provide surveyed curb heights or sidewalk polygons."
+    "Miami-Dade county-wide EdgeOfPavement layer 104 is queried after the newer Rickenbacker 2022 candidate returns no South Beach features; its 2013 orthophoto planimetry is matched to street centrelines.",
+    "The active county pavement-edge source traces planimetric road boundaries updated from 2013 orthophotography inside the UDB (2012 outside it); it does not provide surveyed curb heights or sidewalk polygons."
   ],
   "geographicData": [
     {
@@ -267,18 +267,18 @@
       "attribution": "© OpenStreetMap contributors"
     },
     {
-      "name": "Miami-Dade 2022 orthophoto Edge of Pavement linework",
+      "name": "Miami-Dade County EdgeOfPavement",
       "provider": "Miami-Dade County Information Technology Department",
       "layer": 0,
-      "year": 2022,
-      "lastMetadataEdit": "2025-09-09",
-      "url": "https://services.arcgis.com/0hWR1h1PHFoPztOo/ArcGIS/rest/services/Rickenbacker_Linework_08222025/FeatureServer/0",
-      "coverage": "Shared 900m × 700m projected South Beach query window around Ocean Drive and 10th Street",
-      "geometry": "WGS84 polylines tracing the planimetric edge of public paved roads, digitized and updated against 2022 county orthophotography",
+      "year": 2013,
+      "lastMetadataEdit": "2014-03",
+      "url": "https://gisweb.miamidade.gov/ArcGIS/rest/services/MD_Emaps/MapServer/104",
+      "coverage": "County-wide published edge-of-pavement geometry; clipped to the shared 900m × 700m projected South Beach query window",
+      "geometry": "WGS84 polylines tracing publicly travelled pavement boundaries, including paved shoulders",
       "use": "Direction-aligned edges matched to county street centrelines to build variable left/right asphalt widths and side-specific sidewalk offsets",
-      "fallback": "Incomplete matches retain the prior conservative street-width estimate",
+      "fallback": "Newer Rickenbacker 2022 source returned no South Beach features; county-wide 2013 orthophoto layer is used. Incomplete matches retain conservative centreline widths.",
       "attribution": "Miami-Dade County Information Technology Department",
-      "note": "Pavement planimetry only; no curb height or sidewalk polygon is implied."
+      "note": "The county describes 2013 orthophoto updates inside the Urban Development Boundary and 2012 orthophoto updates outside it; this is planimetric geometry, not curb-height lidar."
     }
   ],
   "version": "0.10.0",
