@@ -146,7 +146,7 @@ async function sampleGroundHeight(force=false){
  if(!viewer||groundSampleBusy)return;
  const now=performance.now();
  if(!force&&now-state.groundSampleAt<650)return;
- groundSampleAt=now;groundSampleBusy=true;
+ state.groundSampleAt=now;groundSampleBusy=true;
  try{
   const p=Cesium.Cartographic.fromDegrees(state.lon,state.lat);
   const sampled=await Cesium.sampleTerrainMostDetailed(viewer.terrainProvider,[p]);
