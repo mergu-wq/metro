@@ -64,6 +64,15 @@ Original game code in this repository is maintained for the MIAMI — After Hour
 - No freely downloadable, openly licensed, city-scale photogrammetry mesh with verified coverage of the current 10th Street & Ocean Drive block was identified during this source review. The county LOD2 geometry remains the free, geographically aligned 3D source.
 
 
+## Miami-Dade County surveyed pavement-edge linework
+
+- Primary South Beach source: Miami-Dade County Information Technology Department, MD_Emaps / EdgeOfPavement, MapServer layer 104: https://gisweb.miamidade.gov/ArcGIS/rest/services/MD_Emaps/MapServer/104
+- The county describes this planimetric layer as the outline of publicly travelled streets and roads, including paved shoulders. It was updated inside the Urban Development Boundary from 2013 orthophotography and outside it from 2012 orthophotography; the layer metadata records the 2014-03 production update.
+- The build first checks the newer Rickenbacker_Linework_08222025 Edge of Pavement candidate (FeatureServer layer 0). Its live published extent did not intersect the South Beach game window, so that candidate returned no features there; the build then queries the county-wide MD_Emaps layer 104.
+- Retrieved features are clipped to the shared 900m × 700m projected South Beach window, returned as WGS84 GeoJSON, and direction-matched to the county street centreline paths. When both sides have adequate samples, the asphalt ribbon and side-specific sidewalk offsets use the measured left/right pavement distances; unmatched stretches retain the conservative centreline-width fallback.
+- These are planimetric pavement outlines, not a current lidar curb-height survey. Sidewalk surface widths remain game-side offsets beyond the mapped pavement boundary.
+- Attribution: Miami-Dade County Information Technology Department.
+
 ## Miami-Dade County street centerlines
 
 - Source: Miami-Dade County ITD GIS, MapCache/BaseMap, `Streets5999to0` feature layer (layer 26).

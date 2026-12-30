@@ -142,7 +142,7 @@
     "2015 LOD2 roof planes are rendered with a separate Concrete047A CC0 PBR material; wall planes retain PaintedPlaster017 CC0 PBR.",
     "LOD2 facade glazing is enhanced with batched warm-metal frames, central mullions and restrained floor stringcourses; these are procedural render details, not photographed building textures.",
     "The playable district now queries an expanded 900m by 700m county GIS window and renders Miami-Dade road centerlines as street ribbons with parallel sidewalk strips and pedestrian crossings.",
-    "The road network is an approximation derived from county centerlines; the layer does not supply measured curb-to-curb widths or complete sidewalk polygons.",
+    "Street centreline widths now use matched 2022 orthophoto pavement edges wherever both-side edge coverage is sufficient; unmatched stretches retain the conservative centreline-width fallback.",
     "Sidewalks now use a dedicated photogrammetry-derived PavingStones144 CC0 PBR set; the Atlantic promenade uses Planks021; beach sand uses Ground055S, each with albedo, normal and roughness maps when supplied.",
     "Ocean Drive gains double-yellow center marking, locally generated Art Deco cafe terrace seating, restrained pole lighting and curbside parked vehicle dressing; these are original presentation assets rather than county GIS features.",
     "Lummus Park is represented by a coastal lawn with deterministic instanced grass tufts and sea-grape shrub planting; beach furniture and planted verge remain game-side approximations.",
@@ -159,7 +159,9 @@
     "Facade medium and fine detail is batched into 300m spatial chunks and distance-gated at 315m and 172m from the player camera; this is geometry detail LOD, not asynchronous world streaming.",
     "Mapped courtyard greens are merged into a shared mesh and sea-grape shrubs are instanced to constrain draw calls as the GIS area expands.",
     "The beach-side park, boardwalk, sand corridor and water surface now extend roughly 650m north-south; road fallback and ground collision extents are enlarged to support the neighboring block footprint.",
-    "Public Miami-Dade street GIS and OpenStreetMap Overpass downloads use bounded exponential retries for transient network failures and retryable HTTP statuses; permanent HTTP errors remain visible and street validation still blocks incomplete centerline data."
+    "Public Miami-Dade street GIS and OpenStreetMap Overpass downloads use bounded exponential retries for transient network failures and retryable HTTP statuses; permanent HTTP errors remain visible and street validation still blocks incomplete centerline data.",
+    "Miami-Dade county-wide EdgeOfPavement layer 104 is queried after the newer Rickenbacker 2022 candidate returns no South Beach features; its 2013 orthophoto planimetry is matched to street centrelines.",
+    "The active county pavement-edge source traces planimetric road boundaries updated from 2013 orthophotography inside the UDB (2012 outside it); it does not provide surveyed curb heights or sidewalk polygons."
   ],
   "geographicData": [
     {
@@ -263,9 +265,23 @@
       "geometry": "Building / venue outlines, hotel and shop tags, entrances, service lanes, pedestrian passages and mapped green-space polygons / nodes",
       "license": "Open Database License (ODbL)",
       "attribution": "© OpenStreetMap contributors"
+    },
+    {
+      "name": "Miami-Dade County EdgeOfPavement",
+      "provider": "Miami-Dade County Information Technology Department",
+      "layer": 0,
+      "year": 2013,
+      "lastMetadataEdit": "2014-03",
+      "url": "https://gisweb.miamidade.gov/ArcGIS/rest/services/MD_Emaps/MapServer/104",
+      "coverage": "County-wide published edge-of-pavement geometry; clipped to the shared 900m × 700m projected South Beach query window",
+      "geometry": "WGS84 polylines tracing publicly travelled pavement boundaries, including paved shoulders",
+      "use": "Direction-aligned edges matched to county street centrelines to build variable left/right asphalt widths and side-specific sidewalk offsets",
+      "fallback": "Newer Rickenbacker 2022 source returned no South Beach features; county-wide 2013 orthophoto layer is used. Incomplete matches retain conservative centreline widths.",
+      "attribution": "Miami-Dade County Information Technology Department",
+      "note": "The county describes 2013 orthophoto updates inside the Urban Development Boundary and 2012 orthophoto updates outside it; this is planimetric geometry, not curb-height lidar."
     }
   ],
-  "version": "0.9.1",
+  "version": "0.10.0",
   "geographicQueryExtent": {
     "projectedWidthMeters": 900,
     "projectedHeightMeters": 700,
