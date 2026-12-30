@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
+import { enhanceModelMaterials, enhancePhotorealMaterial, setPhotorealWetness } from "./photorealism.js";
 import { addGround, addStaticBuildingBox, addStaticTrimesh, createVehicleBody } from "./physics.js";
 import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGround } from "./geo-projection.js";
 import { buildStreetRibbon, cleanStreetPath, offsetStreetPath, createPavementEdgeIndex, samplePavementEdgeWidths, offsetStreetPathByWidths, buildPavementRibbon } from "./street-network.js";
@@ -84,7 +85,12 @@ async function addBuilding(scene, physics, spec, name, targetHeight) {
   root.traverse((child) => {
     if (child.isMesh) {
       child.castShadow = true; child.receiveShadow = true;
-      if (child.material) child.material = child.material.clone();
+      if (child.material) {
+        const cloned = Array.isArray(child.material) ? child.material.map((material) => material.clone()) : child.material.clone();
+        child.material = cloned;
+        const enhance = (material) => enhancePhotorealMaterial(material, { kind: "facade", environmentIntensity: 0.9 });
+        if (Array.isArray(child.material)) child.material.forEach(enhance); else enhance(child.material);
+      }
     }
   });
   scene.add(root);
@@ -480,15 +486,20 @@ function addNauticalPorthole(scene, face, seed) {
     .addScaledVector(face.basisU, centerU)
     .addScaledVector(face.basisV, centerV)
     .addScaledVector(face.normal, 0.12);
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.46, 28),
-    new THREE.MeshPhysicalMaterial({
-      color: 0x284c58, metalness: 0.035, roughness: 0.13, ior: 1.48,
-      clearcoat: 0.94, clearcoatRoughness: 0.09, side: THREE.DoubleSide
-    }));
+  const glassMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x284c58, metalness: 0.025, roughness: 0.16, ior: 1.48,
+    clearcoat: 0.96, clearcoatRoughness: 0.085, side: THREE.DoubleSide,
+    envMapIntensity: 1.65
+  });
+  enhancePhotorealMaterial(glassMaterial, { kind: "glass", environmentIntensity: 1.65 });
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.46, 32), glassMaterial);
   glass.position.copy(center); glass.quaternion.copy(quaternion);
   glass.name = "Streamline Moderne porthole glazing"; scene.add(glass);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.075, 10, 36),
-    new THREE.MeshStandardMaterial({ color: 0xb5a27e, metalness: 0.72, roughness: 0.3 }));
+  const rimMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xb5a27e, metalness: 0.82, roughness: 0.28, clearcoat: 0.42, envMapIntensity: 1.25
+  });
+  enhancePhotorealMaterial(rimMaterial, { kind: "metal", environmentIntensity: 1.25 });
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.075, 12, 48), rimMaterial);
   rim.position.copy(center).addScaledVector(face.normal, 0.045);
   rim.quaternion.copy(quaternion); scene.add(rim);
 }
