@@ -1799,13 +1799,17 @@ export async function createWorld(scene, physics, onStatus) {
     onStatus("County street data unavailable; retaining the expanded local street fallback…");
   }
 
+  onStatus("Matching parcel lines, historic properties and real storefront names…");
+  const urbanContext = await loadUrbanContext();
+  const blockDetails = addOSMBlockGeometry(scene, urbanContext, sidewalkMaterial);
+
   let buildingsLoaded = 0;
   let buildingSource = "art-deco-fallback";
   let lod2UniqueIds = new Set();
   let lod2Bounds = [];
   let lod2Available = false;
   try {
-    const lod2 = await addMiamiLod2Buildings(scene, physics, onStatus);
+    const lod2 = await addMiamiLod2Buildings(scene, physics, onStatus, urbanContext);
     buildingsLoaded += lod2.count;
     lod2UniqueIds = lod2.ids;
     lod2Bounds = lod2.bounds;
@@ -1817,7 +1821,7 @@ export async function createWorld(scene, physics, onStatus) {
   }
   try {
     const footprintResult = await addMiamiBuildingFootprints(
-      scene, physics, onStatus, lod2UniqueIds, lod2Bounds
+      scene, physics, onStatus, lod2UniqueIds, lod2Bounds, urbanContext
     );
     buildingsLoaded += footprintResult.count;
     if (footprintResult.count && lod2Available) buildingSource = "miami-dade-lod2+2018-footprint-gapfill";
@@ -1902,6 +1906,11 @@ export async function createWorld(scene, physics, onStatus) {
   ]);
   return {
     playerSpawn: { x: -14, z: 7.5 }, vehicle, traffic, interactables, lamps, buildingsLoaded, buildingSource,
+    namedBuildings: urbanContext.osmBuildings.length,
+    parcelCount: urbanContext.parcels.length,
+    historicSiteCount: urbanContext.historicSites.length,
+    mappedBlockPaths: blockDetails.paths,
+    plantedCourtyards: blockDetails.openSpaces,
     streetCount: streetNetwork?.count || 0,
     streetIntersections: streetNetwork?.intersections || 0,
     cafeTerraces: streetNetwork?.cafePlacements?.length || 0,
