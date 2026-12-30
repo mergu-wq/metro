@@ -18,6 +18,13 @@ const layers = [
     name: "City of Miami Beach historic sites",
     outFields: "OBJECTID,HPS_number,Name,Hist_Site,Hist_Dist",
     attribution: "City of Miami Beach — Historic Sites GIS"
+  },
+  {
+    id: 8,
+    file: "south-beach-historic-districts.geojson",
+    name: "City of Miami Beach historic districts",
+    outFields: "OBJECTID,HPS_number,Name,Hist_Site,Hist_Dist",
+    attribution: "City of Miami Beach — Historic Districts GIS"
   }
 ];
 
