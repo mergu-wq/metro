@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addGround, addStaticBuildingBox, addStaticTrimesh, createVehicleBody } from "./physics.js";
+import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGround } from "./geo-projection.js";
 
 const loader = new GLTFLoader();
 const textureLoader = new THREE.TextureLoader();
@@ -134,20 +135,14 @@ function addStreetFurniture(scene, lamps) {
   }
 }
 
-const MIAMI_MAP_ORIGIN = { longitude: -80.13053, latitude: 25.78050 };
-const MIAMI_MAP_ORIGIN_3857 = { x: -8920089.79659513, y: 2971920.2293168344 };
-const METERS_PER_DEGREE_LATITUDE = 110540;
-const METERS_PER_DEGREE_LONGITUDE = 111320 * Math.cos(MIAMI_MAP_ORIGIN.latitude * Math.PI / 180);
-
 function ringToPath(ring, PathClass) {
   if (!Array.isArray(ring) || ring.length < 4) return null;
   const points = ring.map((coordinate) => {
     const longitude = Number(coordinate[0]);
     const latitude = Number(coordinate[1]);
     if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
-    const x = (longitude - MIAMI_MAP_ORIGIN.longitude) * METERS_PER_DEGREE_LONGITUDE;
-    const northing = (latitude - MIAMI_MAP_ORIGIN.latitude) * METERS_PER_DEGREE_LATITUDE;
-    return new THREE.Vector2(x, northing);
+    const local = longitudeLatitudeToLocalGround(longitude, latitude);
+    return new THREE.Vector2(local.x, local.northing);
   }).filter(Boolean);
   if (points.length < 4) return null;
   const first = points[0], last = points[points.length - 1];
@@ -240,11 +235,13 @@ function collectGeoJsonPositions(value, output = []) {
   return output;
 }
 function localLod2Point(coordinate, minElevation) {
-  // Native MultiPatch binary geometry is queried in EPSG:3857 metres, not lon/lat.
+  // Native MultiPatch binary geometry is in EPSG:3857 metres. Convert projected
+  // metres to ground metres so this mesh matches roads and WGS84 footprint polygons.
+  const local = webMercatorToLocalGround(coordinate[0], coordinate[1]);
   return new THREE.Vector3(
-    coordinate[0] - MIAMI_MAP_ORIGIN_3857.x,
+    local.x,
     coordinate[2] - minElevation,
-    -(coordinate[1] - MIAMI_MAP_ORIGIN_3857.y)
+    -local.northing
   );
 }
 function cleanLod2Ring(ring, minElevation) {
@@ -422,11 +419,13 @@ async function addMiamiLod2Buildings(scene, physics, onStatus) {
     }
     if (!featureTriangles) continue;
     const uniqueId = String(properties.UNIQUEID || "").trim();
+    const lod2SouthWest = webMercatorToLocalGround(minX, minNorthing);
+    const lod2NorthEast = webMercatorToLocalGround(maxX, maxNorthing);
     lod2Bounds.push({
-      minX: minX - MIAMI_MAP_ORIGIN_3857.x,
-      maxX: maxX - MIAMI_MAP_ORIGIN_3857.x,
-      minZ: -(maxNorthing - MIAMI_MAP_ORIGIN_3857.y),
-      maxZ: -(minNorthing - MIAMI_MAP_ORIGIN_3857.y)
+      minX: lod2SouthWest.x,
+      maxX: lod2NorthEast.x,
+      minZ: -lod2NorthEast.northing,
+      maxZ: -lod2SouthWest.northing
     });
     if (uniqueId) ids.add(uniqueId);
     triangleCount += featureTriangles;

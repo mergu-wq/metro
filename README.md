@@ -50,7 +50,7 @@ See CREDITS_AND_LICENSES.md and asset_manifest.json.
 
 This is an initial playable foundation, not a completed photorealistic open-world game.
 
-- South Beach uses the county's real 2015 LOD2 MultiPatch buildings (LiDAR / county planimetric source, roof forms and Z geometry), then adds unmatched records from the county-wide 2018 footprint layer. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
+- South Beach uses the county's real 2015 LOD2 MultiPatch buildings (LiDAR / county planimetric source, roof forms and Z geometry), then adds unmatched records from the county-wide 2018 footprint layer. Both coordinate systems are converted to the same local ground-metre frame, and 2D buildings already represented by 3D geometry are filtered using IDs and spatial overlap. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
 - The Art Deco fallback models are generic CC0 models, not scans or exact reproductions of named Miami hotels. County LOD2 shells use a static Rapier triangle mesh derived from their real MultiPatch faces; 2D gap-fill buildings use a separate footprint-derived triangle mesh; fallback GLB buildings retain simplified box proxies.
 - The player uses a dynamic capsule with basic movement. There is no full animation rig, stair solver, advanced foot IK, or finished crouch collider resizing yet.
 - The vehicle is a rigid-body prototype with a simplified drive model, not a tire/suspension simulation.
@@ -74,3 +74,13 @@ If the public ArcGIS service is unavailable during a build, the project keeps th
 - Gap-fill source: Miami-Dade County's county-wide 2018 BuildingFootprint2D layer 0. It supplies 11 two-dimensional footprints in the South Beach query window. Its `HEIGHT` values are not assumed to be feet or metres: there are no matching `UNIQUEID` records in the current 2015 LOD2 sample, so the runtime uses an 8.5m fallback for these 2D-only buildings.
 - Surface maps: ambientCG PaintedPlaster017 1K CC0 PBR; the page identifies its material capture technique as surface photogrammetry. It is a generic plaster surface material, not a scan of a Miami building.
 - The local height report at `assets/geo/south-beach-height-unit-audit.json` keeps each vintage's unit result separate. Run `npm run test:geo` to query both services, decode MultiPatch surfaces, generate the Z-height comparison report and validate the live geometry.
+
+
+## Photogrammetry availability and free-asset constraint
+
+The current public Miami-Dade building data is real 2015 LOD2 geometry, not a city-scale photo-textured photogrammetry mesh. The facade plaster map is a generic CC0 photogrammetry-derived material, not an image of any real Miami building.
+
+A genuine Miami photogrammetry candidate was reviewed: Aerometrex advertises a 2 cm GSD, 9.1 km² Miami model captured in 2021, with fully textured mesh outputs including Cesium 3D Tiles, FBX, i3S-SLPK and OBJ. Its page requires a quote and does not publish a free downloadable asset or a CC0 redistribution license, so it has not been imported into this free-only repository. Its AOI preview should be checked with the vendor against the exact South Beach game block before any purchase.
+
+The 2025 3D CAD Browser Miami city mesh was also reviewed. Its published geographic bounds end at longitude -80.1751, west of the game's South Beach origin near -80.13053, and the page requires a paid account. It is not a valid free source for this South Beach block.
+

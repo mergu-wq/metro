@@ -100,7 +100,9 @@
     "HEIGHT is converted only when the local matched LOD2 Z-height audit resolves the attribute unit; inconclusive results do not trigger a feet/metres guess.",
     "The 2015 LOD2 HEIGHT field is confirmed as metres by 10 same-feature comparisons between MultiPatch relative Z ranges and HEIGHT (median ratio 1.0039).",
     "The separate 2018 BuildingFootprint2D gap-fill layer has zero matching UNIQUEID records in the South Beach LOD2 extract; its HEIGHT unit stays inconclusive and 2D-only buildings use an 8.5m fallback.",
-    "When 2018 footprint IDs differ from the LOD2 feature IDs, a footprint-bounds overlap test suppresses duplicate buildings before the 2D gap-fill mesh is created."
+    "When 2018 footprint IDs differ from the LOD2 feature IDs, a footprint-bounds overlap test suppresses duplicate buildings before the 2D gap-fill mesh is created.",
+    "EPSG:3857 LOD2 coordinates and WGS84 footprints are both converted into the same local ground-metre frame using the Web Mercator latitude scale correction.",
+    "Commercial photogrammetry candidates were evaluated but not imported: Aerometrex requires a quote; 3D CAD Browser Miami 2025 excludes South Beach in its published bounds and requires a paid account."
   ],
   "geographicData": [
     {
@@ -138,5 +140,5 @@
       "note": "County-wide Web Mercator extent includes Miami Beach."
     }
   ],
-  "version": "0.4.1"
+  "version": "0.4.2"
 }
