@@ -22,7 +22,7 @@ function decodeBinaryPatches(binaryPatches) {
         const decoded = decoder(encoded.subarray(offset));
         const shapeType = decoded.length >= 4 ? decoded.readInt32LE(0) : -1;
         diagnostics.push({ offset, decoder: name, length: decoded.length, firstBytes: decoded.subarray(0, 24).toString("hex"), shapeType });
-        if (shapeType === 31) return { bytes: decoded, offset, decoder: name, diagnostics };
+        if (shapeType === 31 || decoded.length > 1024) return { bytes: decoded, offset, decoder: name, diagnostics };
       } catch (error) {
         diagnostics.push({ offset, decoder: name, error: error.code || error.message });
       }
