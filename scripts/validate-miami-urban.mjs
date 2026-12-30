@@ -5,6 +5,7 @@ const root = process.cwd();
 const files = [
   ["assets/geo/south-beach-parcels.geojson", "Miami Beach cadastral parcels", ["Polygon", "MultiPolygon"]],
   ["assets/geo/south-beach-historic-sites.geojson", "Miami Beach historic sites", ["Polygon", "MultiPolygon"]],
+  ["assets/geo/south-beach-historic-districts.geojson", "Miami Beach historic districts", ["Polygon", "MultiPolygon"]],
   ["assets/geo/south-beach-osm-urban.geojson", "OpenStreetMap urban context", ["Polygon", "MultiPolygon", "LineString", "Point"]]
 ];
 const errors = [];
