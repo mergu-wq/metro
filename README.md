@@ -21,7 +21,7 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 - Evidence markers animate subtly and distinguish the active lead from unrecovered future clues.
 - Low-volume generated footstep effects, movement bob and input clearing when the browser window loses focus.
 - Adaptive render resolution: repeated low-FPS windows lower pixel density in small steps; sustained headroom restores it toward the device's capped native scale.
-- Local source/manifest validation through `npm test`.
+- Local source/manifest validation through `npm test`; GitHub Pages builds also launch a headless Chromium WebGL smoke test against the prepared site.
 - A lightweight moving-car route prototype and a simple first-person driving mode.
 
 ## Run locally
