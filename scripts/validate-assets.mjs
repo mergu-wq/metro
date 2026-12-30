@@ -30,5 +30,19 @@ try {
 } catch (error) {
   if (error.code !== 'ENOENT') errors.push('South Beach GeoJSON is invalid: ' + error.message);
 }
+try {
+  const lod2Path = path.join(root, 'assets/geo/south-beach-lod2-buildings.geojson');
+  const lod2Stat = await fs.stat(lod2Path);
+  if (lod2Stat.isFile() && lod2Stat.size > 0) {
+    const lod2 = JSON.parse(await fs.readFile(lod2Path, 'utf8'));
+    if (lod2.type !== 'FeatureCollection' || !Array.isArray(lod2.features)) {
+      errors.push('South Beach LOD2 GeoJSON is not a valid FeatureCollection');
+    } else if (!lod2.features.length) {
+      errors.push('South Beach LOD2 GeoJSON contains no buildings');
+    }
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') errors.push('South Beach LOD2 GeoJSON is invalid: ' + error.message);
+}
 if (errors.length) { for (const error of errors) console.error('[validation error] '+error); process.exitCode=1; }
 else console.log('[validation] required source files and JSON manifest are valid');

@@ -1,90 +1,73 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const root = process.cwd();
-const outputDir = path.join(root, "assets", "geo");
+const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-building-footprints.geojson");
-const endpoint = "https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32/query";
-
-// Map origin: 10th Street & Ocean Drive, Miami Beach. Keep the queried block aligned to world metres.
-const center = { longitude: -80.13053, latitude: 25.78050 };
-const halfWidthMeters = 106;
-const halfDepthMeters = 54;
-const longitudeDelta = halfWidthMeters / (111320 * Math.cos(center.latitude * Math.PI / 180));
-const latitudeDelta = halfDepthMeters / 110540;
-const envelope = {
-  xmin: center.longitude - longitudeDelta,
-  ymin: center.latitude - latitudeDelta,
-  xmax: center.longitude + longitudeDelta,
-  ymax: center.latitude + latitudeDelta,
-  spatialReference: { wkid: 4326 }
-};
+const endpoint = "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0/query";
+const mapOrigin = { longitude: -80.13053, latitude: 25.78050 };
+const envelope = {"xmin":-8920195.79659513,"ymin":2971866.2293168344,"xmax":-8919983.79659513,"ymax":2971974.2293168344,"spatialReference":{"wkid":102100}};
 const pageSize = 2000;
 
 async function fetchPage(offset) {
   const params = new URLSearchParams({
-    where: "1=1",
-    geometry: JSON.stringify(envelope),
-    geometryType: "esriGeometryEnvelope",
-    spatialRel: "esriSpatialRelIntersects",
-    inSR: "4326",
-    outSR: "4326",
-    outFields: "OBJECTID,UNIQUEID,SOURCE,TYPE,BLDG_HEIGHT,FLOORS,YEAR_BUILT,BLDG_TYPE",
-    returnGeometry: "true",
-    orderByFields: "OBJECTID ASC",
-    resultOffset: String(offset),
-    resultRecordCount: String(pageSize),
-    f: "geojson"
+    where: "1=1", geometry: JSON.stringify(envelope),
+    geometryType: "esriGeometryEnvelope", spatialRel: "esriSpatialRelIntersects",
+    inSR: "102100", outSR: "4326",
+    outFields: "OBJECTID,UNIQUEID,SOURCE,YEARUPDATE,TYPE,HEIGHT",
+    returnGeometry: "true", orderByFields: "OBJECTID ASC",
+    resultOffset: String(offset), resultRecordCount: String(pageSize), f: "geojson"
   });
   const response = await fetch(endpoint + "?" + params.toString(), {
-    headers: { "user-agent": "MIAMI-After-Hours-GeoBuilder/1.0" },
-    signal: AbortSignal.timeout(30000)
+    headers: { "user-agent": "MIAMI-After-Hours-GeoBuilder/1.1" },
+    signal: AbortSignal.timeout(45000)
   });
-  if (!response.ok) throw new Error("ArcGIS HTTP " + response.status);
+  if (!response.ok) throw new Error("ArcGIS 2018 footprint HTTP " + response.status);
   const data = await response.json();
-  if (data.error) throw new Error("ArcGIS query failed: " + JSON.stringify(data.error));
+  if (data.error) throw new Error("ArcGIS footprint query: " + JSON.stringify(data.error));
   if (data.type !== "FeatureCollection" || !Array.isArray(data.features)) {
-    throw new Error("ArcGIS did not return a GeoJSON FeatureCollection");
+    throw new Error("Footprint service did not return GeoJSON FeatureCollection");
   }
   return data;
 }
-
+const features = [];
+let offset = 0, lastPageCount = pageSize, exceeded = false;
 try {
-  const features = [];
-  let offset = 0;
-  let transferLimitExceeded = false;
-  let lastPageCount = pageSize;
   do {
     const page = await fetchPage(offset);
-    features.push(...page.features);
-    transferLimitExceeded = Boolean(page.properties?.exceededTransferLimit || page.exceededTransferLimit);
+    if (page.features.length) {
+      features.push(...page.features);
+      console.log("[Miami footprints] page " + offset + ": " + page.features.length + " features");
+    }
+    exceeded = Boolean(page.properties?.exceededTransferLimit || page.exceededTransferLimit);
     lastPageCount = page.features.length;
     offset += lastPageCount;
-    if (!lastPageCount || (lastPageCount < pageSize && !transferLimitExceeded)) break;
-  } while (transferLimitExceeded || lastPageCount === pageSize);
-
-  if (!features.length) throw new Error("No building footprints found inside the South Beach query envelope");
+    if (!lastPageCount || (lastPageCount < pageSize && !exceeded)) break;
+  } while (exceeded || lastPageCount === pageSize);
   const collection = {
     type: "FeatureCollection",
-    name: "Miami-Dade Building_Footprints 2024 — South Beach 10th Street block",
+    name: "Miami-Dade BuildingFootprint2D — South Beach 10th Street block",
     crs: { type: "name", properties: { name: "urn:ogc:def:crs:OGC:1.3:CRS84" } },
     metadata: {
-      source: endpoint,
-      attribution: "Miami-Dade County Information Technology Department",
-      heightField: "BLDG_HEIGHT",
-      heightUnit: "feet",
-      floorFallback: "FLOORS multiplied by 3.25 metres",
-      queriedAt: new Date().toISOString(),
-      mapOrigin: center,
-      bounds: envelope,
-      note: "Official 2D building polygons with BLDG_HEIGHT, FLOORS, YEAR_BUILT and BLDG_TYPE attributes. Runtime extrudes the footprints into metre-scale building massing."
+      source: endpoint, attribution: "Miami-Dade County Information Technology Department",
+      sourceVintage: "County BuildingFootprint2D planimetric update 2018",
+      heightField: "HEIGHT", heightUnit: "inconclusive",
+      heightUnitSource: "Matched UNIQUEID comparison with 2015 LOD2 relative Z geometry",
+      queriedAt: new Date().toISOString(), mapOrigin,
+      querySpatialReference: "102100 Web Mercator metres", bounds: envelope,
+      note: "This county-wide 2D polygon layer includes Miami Beach and is used only as LOD2 gap-fill."
     },
     features
   };
   await fs.mkdir(outputDir, { recursive: true });
   await fs.writeFile(outputFile, JSON.stringify(collection));
-  console.log("[Miami GIS] " + features.length + " footprint features saved to " + path.relative(root, outputFile));
+  console.log("[Miami footprints] saved " + features.length + " gap-fill polygons.");
+  if (!features.length) throw new Error("South Beach 2018 footprint query returned zero records.");
 } catch (error) {
-  console.warn("[Miami GIS unavailable] " + error.message);
-  console.warn("[Miami GIS] the runtime will use the licensed Art Deco model fallback");
+  console.warn("[Miami footprints unavailable] " + error.message);
+  await fs.mkdir(outputDir, { recursive: true });
+  await fs.writeFile(outputFile, JSON.stringify({
+    type: "FeatureCollection", name: "Miami-Dade BuildingFootprint2D — unavailable",
+    metadata: { source: endpoint, mapOrigin, bounds: envelope, error: error.message, heightUnit: "inconclusive" },
+    features
+  }));
 }

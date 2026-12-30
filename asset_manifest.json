@@ -62,6 +62,18 @@
         "Roughness",
         "AmbientOcclusion"
       ]
+    },
+    {
+      "name": "PaintedPlaster017_1K-JPG",
+      "source": "ambientCG",
+      "license": "CC0",
+      "technique": "Surface Photogrammetry",
+      "role": "Generic photogrammetry-derived plaster PBR for county LOD2 building facades",
+      "maps": [
+        "Color",
+        "NormalGL",
+        "Roughness"
+      ]
     }
   ],
   "runtimeDependencies": [
@@ -81,29 +93,50 @@
     "Generic model assets are not photogrammetric copies of named Miami buildings.",
     "NPC asset is not yet wired into gameplay and no skeletal NPC animation is claimed.",
     "Missing downloads are not silently replaced by placeholder building geometry.",
-    "The GIS footprint mesh is approximate extruded massing, not scanned facade texture or photogrammetric geometry.",
-    "South Beach footprints now use Miami-Dade County's 2024 Building_Footprints layer 32 and the BLDG_HEIGHT / FLOORS attributes.",
-    "GIS building collisions use one static Rapier trimesh that matches the batched extruded outline geometry; generic GLB fallbacks retain box colliders."
+    "GIS building collisions use one static Rapier trimesh that matches the batched extruded outline geometry; generic GLB fallbacks retain box colliders.",
+    "South Beach primary building geometry now comes from Miami-Dade 2015 Z-enabled LOD2 MultiPatch buildings where the public layer has coverage.",
+    "Building shell surfaces use a generic CC0 photogrammetry-derived plaster material; this is not imagery captured from Miami facades.",
+    "2D gap-fill uses the county-wide 2018 BuildingFootprint2D layer 0; the newer BE305 Building_Footprints layer 32 does not geographically cover the South Beach query block.",
+    "HEIGHT is converted only when the local matched LOD2 Z-height audit resolves the attribute unit; inconclusive results do not trigger a feet/metres guess.",
+    "The 2015 LOD2 HEIGHT field is confirmed as metres by 10 same-feature comparisons between MultiPatch relative Z ranges and HEIGHT (median ratio 1.0039).",
+    "The separate 2018 BuildingFootprint2D gap-fill layer has zero matching UNIQUEID records in the South Beach LOD2 extract; its HEIGHT unit stays inconclusive and 2D-only buildings use an 8.5m fallback.",
+    "When 2018 footprint IDs differ from the LOD2 feature IDs, a footprint-bounds overlap test suppresses duplicate buildings before the 2D gap-fill mesh is created."
   ],
   "geographicData": [
     {
-      "name": "Miami-Dade Building_Footprints",
+      "name": "MiamiBeach_3DModel_WSL1 / Buildings3D_MiamiBeach",
       "provider": "Miami-Dade County Information Technology Department",
-      "layer": 32,
-      "url": "https://services2.arcgis.com/UZV34z5ThV88pF5T/ArcGIS/rest/services/Building_Footprints/FeatureServer/32",
-      "coverage": "South Beach 10th Street & Ocean Drive local block",
+      "layer": 1,
+      "year": 2015,
+      "geometryType": "Z-enabled MultiPatch",
+      "url": "https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1",
+      "coverage": "Miami Beach; queried game block around 10th Street & Ocean Drive",
+      "sources": {
+        "L": "LiDAR",
+        "P": "Miami-Dade planimetric"
+      },
+      "geometry": "LOD2 eaves / gables / roof slopes; relative Z height in metres; runtime static triangle-mesh collision",
+      "note": "Real county LOD2 building models, not a fully textured aerial photogrammetric city mesh.",
+      "heightUnit": "HEIGHT confirmed metres from 10 same-feature Z comparisons; median geometry/attribute ratio 1.0039"
+    },
+    {
+      "name": "BuildingFootprint2D",
+      "provider": "Miami-Dade County Information Technology Department",
+      "layer": 0,
+      "year": 2018,
+      "url": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0",
+      "coverage": "South Beach 10th Street & Ocean Drive gap-fill only",
       "fields": [
         "UNIQUEID",
         "SOURCE",
+        "YEARUPDATE",
         "TYPE",
-        "BLDG_HEIGHT",
-        "FLOORS",
-        "YEAR_BUILT",
-        "BLDG_TYPE"
+        "HEIGHT"
       ],
-      "heightUnit": "BLDG_HEIGHT is treated as feet and converted to metres; FLOORS × 3.25m is the fallback",
-      "geometry": "2D polygon footprints extruded at runtime; exact static triangle-mesh collision from the generated geometry",
-      "note": "Not photogrammetry, LOD2 roof geometry or detailed facade scans."
+      "heightUnit": "Inconclusive for this extract (0 matched UNIQUEIDs); runtime uses 8.5m fallback without unit conversion",
+      "geometry": "2D polygon gap-fill, extruded only for buildings absent from LOD2 UNIQUEID set",
+      "note": "County-wide Web Mercator extent includes Miami Beach."
     }
-  ]
+  ],
+  "version": "0.4.1"
 }

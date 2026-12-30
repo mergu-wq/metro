@@ -135,6 +135,7 @@ function addStreetFurniture(scene, lamps) {
 }
 
 const MIAMI_MAP_ORIGIN = { longitude: -80.13053, latitude: 25.78050 };
+const MIAMI_MAP_ORIGIN_3857 = { x: -8920089.79659513, y: 2971920.2293168344 };
 const METERS_PER_DEGREE_LATITUDE = 110540;
 const METERS_PER_DEGREE_LONGITUDE = 111320 * Math.cos(MIAMI_MAP_ORIGIN.latitude * Math.PI / 180);
 
@@ -158,6 +159,44 @@ function ringToPath(ring, PathClass) {
   return { path, points };
 }
 
+function buildingFootprintBounds(points) {
+  if (!Array.isArray(points) || points.length < 4) return null;
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (const point of points) {
+    minX = Math.min(minX, point.x);
+    maxX = Math.max(maxX, point.x);
+    minZ = Math.min(minZ, -point.y);
+    maxZ = Math.max(maxZ, -point.y);
+  }
+  if (![minX, minZ, maxX, maxZ].every(Number.isFinite)) return null;
+  return { minX, minZ, maxX, maxZ };
+}
+
+function footprintOverlapRatio(a, b) {
+  const width = Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX));
+  const depth = Math.max(0, Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ));
+  const intersection = width * depth;
+  const areaA = Math.max(0, a.maxX - a.minX) * Math.max(0, a.maxZ - a.minZ);
+  const areaB = Math.max(0, b.maxX - b.minX) * Math.max(0, b.maxZ - b.minZ);
+  const smallerArea = Math.min(areaA, areaB);
+  return smallerArea > 1 ? intersection / smallerArea : 0;
+}
+
+function isExistingLod2Footprint(candidate, lod2Bounds) {
+  const candidateCenterX = (candidate.minX + candidate.maxX) * 0.5;
+  const candidateCenterZ = (candidate.minZ + candidate.maxZ) * 0.5;
+  for (const existing of lod2Bounds) {
+    const overlap = footprintOverlapRatio(candidate, existing);
+    if (overlap >= 0.62) return true;
+
+    const existingCenterX = (existing.minX + existing.maxX) * 0.5;
+    const existingCenterZ = (existing.minZ + existing.maxZ) * 0.5;
+    const centerDistance = Math.hypot(candidateCenterX - existingCenterX, candidateCenterZ - existingCenterZ);
+    if (overlap >= 0.28 && centerDistance <= 2.2) return true;
+  }
+  return false;
+}
+
 function polygonFootprintArea(points) {
   let twiceArea = 0;
   for (let i = 0; i < points.length - 1; i++) {
@@ -166,32 +205,262 @@ function polygonFootprintArea(points) {
   return Math.abs(twiceArea) * 0.5;
 }
 
-function buildingHeightMeters(properties) {
-  // Miami-Dade's BLDG_HEIGHT is published in feet; convert it to the game's metre-based world.
-  const rawFeet = Number(properties.BLDG_HEIGHT);
-  if (Number.isFinite(rawFeet) && rawFeet > 0) {
-    return THREE.MathUtils.clamp(rawFeet * 0.3048, 3.4, 70);
+function buildingHeightMeters(properties, heightUnit) {
+  const rawHeight = Number(properties.HEIGHT);
+  if (Number.isFinite(rawHeight) && rawHeight > 0) {
+    if (heightUnit === "feet") return THREE.MathUtils.clamp(rawHeight * 0.3048, 3.4, 70);
+    if (heightUnit === "metres") return THREE.MathUtils.clamp(rawHeight, 3.4, 70);
   }
-  const floors = Number(properties.FLOORS);
-  if (Number.isFinite(floors) && floors > 0) {
-    return THREE.MathUtils.clamp(floors * 3.25, 3.4, 70);
-  }
+  // When the data comparison is inconclusive, never guess whether HEIGHT is feet or metres.
   return 8.5;
 }
 
 function buildingFacadeColor(properties, objectId, palette) {
-  const use = String(properties.BLDG_TYPE || "").toUpperCase();
-  const floors = Number(properties.FLOORS) || 0;
-  const year = Number(properties.YEAR_BUILT) || 0;
-  let base = 0;
-  if (/HOTEL|MOTEL|LODG|RESORT/.test(use)) base = 2;
-  else if (/COMMERCIAL|RETAIL|OFFICE|STORE/.test(use)) base = 4;
-  else if (floors >= 12) base = 1;
-  else if (year > 0 && year < 1945) base = 0;
-  else base = 3;
+  const sourceType = String(properties.TYPE || "").toUpperCase();
+  const updateYear = Number(properties.YEARUPDATE) || 0;
+  let base = sourceType === "L" ? 1 : 0;
+  if (updateYear > 0 && updateYear < 1945) base = 2;
+  else if (sourceType === "S") base = 3;
+  else if (sourceType === "L") base = 4;
   const color = new THREE.Color(palette[base]);
   color.offsetHSL(0, ((Math.abs(objectId) % 3) - 1) * 0.012, ((Math.abs(objectId) % 5) - 2) * 0.012);
   return color;
+}
+
+function collectGeoJsonPositions(value, output = []) {
+  if (!Array.isArray(value)) return output;
+  if (value.length >= 3 &&
+      typeof value[0] === "number" && Number.isFinite(value[0]) &&
+      typeof value[1] === "number" && Number.isFinite(value[1]) &&
+      typeof value[2] === "number" && Number.isFinite(value[2])) {
+    output.push(value);
+    return output;
+  }
+  for (const child of value) collectGeoJsonPositions(child, output);
+  return output;
+}
+function localLod2Point(coordinate, minElevation) {
+  // Native MultiPatch binary geometry is queried in EPSG:3857 metres, not lon/lat.
+  return new THREE.Vector3(
+    coordinate[0] - MIAMI_MAP_ORIGIN_3857.x,
+    coordinate[2] - minElevation,
+    -(coordinate[1] - MIAMI_MAP_ORIGIN_3857.y)
+  );
+}
+function cleanLod2Ring(ring, minElevation) {
+  if (!Array.isArray(ring)) return [];
+  const points = [];
+  for (const coordinate of ring) {
+    if (!Array.isArray(coordinate) || coordinate.length < 3 ||
+        !coordinate.slice(0, 3).every((part) => typeof part === "number" && Number.isFinite(part))) continue;
+    const point = localLod2Point(coordinate, minElevation);
+    const previous = points[points.length - 1];
+    if (!previous || previous.distanceToSquared(point) > 1e-8) points.push(point);
+  }
+  if (points.length > 2 && points[0].distanceToSquared(points[points.length - 1]) < 1e-8) points.pop();
+  return points;
+}
+function newellNormal(points) {
+  const normal = new THREE.Vector3();
+  for (let i = 0; i < points.length; i++) {
+    const current = points[i], next = points[(i + 1) % points.length];
+    normal.x += (current.y - next.y) * (current.z + next.z);
+    normal.y += (current.z - next.z) * (current.x + next.x);
+    normal.z += (current.x - next.x) * (current.y + next.y);
+  }
+  return normal;
+}
+function pointInRing2D(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    const intersects = ((a.y > y) !== (b.y > y)) &&
+      (x < ((b.x - a.x) * (y - a.y)) / ((b.y - a.y) || 1e-12) + a.x);
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+function pushLod2WindowQuad(corners, normal, positions, uvs) {
+  const points = corners.map((point) => point.clone().addScaledVector(normal, 0.035));
+  const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (const index of [0, 1, 2, 0, 2, 3]) {
+    const point = points[index];
+    positions.push(point.x, point.y, point.z);
+    uvs.push(uv[index][0], uv[index][1]);
+  }
+}
+function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal, positions, uvs) {
+  if (Math.abs(normal.y) > 0.38 || outer2D.length < 4) return;
+  const minU = Math.min(...outer2D.map((point) => point.x));
+  const maxU = Math.max(...outer2D.map((point) => point.x));
+  const minV = Math.min(...outer2D.map((point) => point.y));
+  const maxV = Math.max(...outer2D.map((point) => point.y));
+  const width = maxU - minU, height = maxV - minV;
+  if (width < 4.2 || height < 3.2) return;
+  const floors = THREE.MathUtils.clamp(Math.round(height / 3.2), 1, 34);
+  const floorHeight = height / floors;
+  if (floorHeight < 2.25) return;
+  const windowHeight = Math.min(1.38, floorHeight * 0.58);
+  const windowWidth = 1.15;
+  for (let floor = 0; floor < floors; floor++) {
+    const bottom = minV + floor * floorHeight + (floorHeight - windowHeight) * 0.5;
+    const top = bottom + windowHeight;
+    if (bottom < minV + 0.18 || top > maxV - 0.18) continue;
+    for (let centerU = minU + 1.65; centerU <= maxU - 1.65; centerU += 2.75) {
+      const left = centerU - windowWidth / 2, right = centerU + windowWidth / 2;
+      const corners2D = [
+        new THREE.Vector2(left, bottom), new THREE.Vector2(right, bottom),
+        new THREE.Vector2(right, top), new THREE.Vector2(left, top)
+      ];
+      if (!corners2D.every((point) => pointInRing2D(point.x, point.y, outer2D))) continue;
+      const corners3D = corners2D.map((point) =>
+        planeOrigin.clone().addScaledVector(basisU, point.x).addScaledVector(basisV, point.y)
+      );
+      pushLod2WindowQuad(corners3D, normal, positions, uvs);
+    }
+  }
+}
+function appendLod2PolygonFace(rings, minElevation, color, shellPositions, shellUvs, shellColors, windowPositions, windowUvs) {
+  const outer3D = cleanLod2Ring(rings?.[0], minElevation);
+  if (outer3D.length < 3) return 0;
+  const hole3D = (rings || []).slice(1)
+    .map((ring) => cleanLod2Ring(ring, minElevation))
+    .filter((ring) => ring.length >= 3);
+  const normal = newellNormal(outer3D);
+  if (normal.lengthSq() < 1e-10) return 0;
+  normal.normalize();
+  const reference = Math.abs(normal.y) < 0.88
+    ? new THREE.Vector3(0, 1, 0)
+    : new THREE.Vector3(0, 0, 1);
+  const basisU = new THREE.Vector3().crossVectors(reference, normal).normalize();
+  if (basisU.lengthSq() < 1e-10) return 0;
+  const basisV = new THREE.Vector3().crossVectors(normal, basisU).normalize();
+  const planeOrigin = outer3D[0];
+  const projectRing = (ring) => ring.map((point) => {
+    const relative = point.clone().sub(planeOrigin);
+    return new THREE.Vector2(relative.dot(basisU), relative.dot(basisV));
+  });
+  const outer2D = projectRing(outer3D);
+  const holes2D = hole3D.map(projectRing);
+  const triangles = THREE.ShapeUtils.triangulateShape(outer2D, holes2D);
+  const all3D = [...outer3D, ...hole3D.flat()];
+  const all2D = [...outer2D, ...holes2D.flat()];
+  if (!triangles.length) return 0;
+  for (const triangle of triangles) {
+    let [a, b, c] = triangle;
+    const testNormal = new THREE.Vector3().subVectors(all3D[b], all3D[a])
+      .cross(new THREE.Vector3().subVectors(all3D[c], all3D[a]));
+    if (testNormal.dot(normal) < 0) [b, c] = [c, b];
+    for (const index of [a, b, c]) {
+      const point = all3D[index], projected = all2D[index];
+      shellPositions.push(point.x, point.y, point.z);
+      shellUvs.push(projected.x * 0.32, projected.y * 0.32);
+      shellColors.push(color.r, color.g, color.b);
+    }
+  }
+  appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal, windowPositions, windowUvs);
+  return triangles.length;
+}
+function createLod2Geometry(positions, uvs, colors = null) {
+  if (!positions.length || positions.length % 9 !== 0 || uvs.length !== positions.length / 3 * 2) {
+    throw new Error("LOD2 triangle geometry is empty or has mismatched attributes");
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  if (colors?.length === positions.length) {
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  }
+  geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+async function addMiamiLod2Buildings(scene, physics, onStatus) {
+  const response = await fetch("/assets/geo/south-beach-lod2-buildings.geojson", { cache: "force-cache" });
+  if (!response.ok) throw new Error("Miami-Dade LOD2 MultiPatch data unavailable (" + response.status + ")");
+  const collection = await response.json();
+  if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
+    throw new Error("Miami-Dade LOD2 data is not a GeoJSON FeatureCollection");
+  }
+  onStatus("Loading county LiDAR / planimetric LOD2 roof and facade geometry…");
+  const shellPositions = [], shellUvs = [], shellColors = [];
+  const windowPositions = [], windowUvs = [];
+  const ids = new Set(), lod2Bounds = [];
+  const palette = [0xd8cdbb, 0xc8d0cf, 0xd8c1ad, 0xc9c9c1, 0xb6c8ce];
+  let loaded = 0, lidarCount = 0, planimetricCount = 0, triangleCount = 0;
+  for (const feature of collection.features) {
+    const geometry = feature?.geometry, properties = feature?.properties || {};
+    if (!geometry) continue;
+    const coordinates = collectGeoJsonPositions(geometry.coordinates);
+    if (coordinates.length < 9) continue;
+    let minElevation = Infinity, maxElevation = -Infinity;
+    let minX = Infinity, maxX = -Infinity, minNorthing = Infinity, maxNorthing = -Infinity;
+    for (const coordinate of coordinates) {
+      minElevation = Math.min(minElevation, coordinate[2]);
+      maxElevation = Math.max(maxElevation, coordinate[2]);
+      minX = Math.min(minX, coordinate[0]);
+      maxX = Math.max(maxX, coordinate[0]);
+      minNorthing = Math.min(minNorthing, coordinate[1]);
+      maxNorthing = Math.max(maxNorthing, coordinate[1]);
+    }
+    const height = maxElevation - minElevation;
+    if (!Number.isFinite(height) || height < 2.5 || height > 250) continue;
+    const polygons = geometry.type === "Polygon" ? [geometry.coordinates]
+      : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+    if (!polygons.length) continue;
+    const source = String(properties.SOURCE || "").toUpperCase();
+    const objectId = Number(properties.OBJECTID ?? loaded);
+    const color = new THREE.Color(palette[Math.abs(objectId) % palette.length]);
+    color.offsetHSL(0, source === "L" ? -0.015 : 0.008, ((Math.abs(objectId) % 5) - 2) * 0.012);
+    let featureTriangles = 0;
+    for (const polygon of polygons) {
+      if (!Array.isArray(polygon) || !polygon.length) continue;
+      featureTriangles += appendLod2PolygonFace(
+        polygon, minElevation, color, shellPositions, shellUvs, shellColors, windowPositions, windowUvs
+      );
+    }
+    if (!featureTriangles) continue;
+    const uniqueId = String(properties.UNIQUEID || "").trim();
+    lod2Bounds.push({
+      minX: minX - MIAMI_MAP_ORIGIN_3857.x,
+      maxX: maxX - MIAMI_MAP_ORIGIN_3857.x,
+      minZ: -(maxNorthing - MIAMI_MAP_ORIGIN_3857.y),
+      maxZ: -(minNorthing - MIAMI_MAP_ORIGIN_3857.y)
+    });
+    if (uniqueId) ids.add(uniqueId);
+    triangleCount += featureTriangles;
+    loaded++;
+    if (source === "L") lidarCount++;
+    if (source === "P") planimetricCount++;
+  }
+  if (!loaded || !shellPositions.length) throw new Error("No usable Z-enabled LOD2 building faces were converted");
+  const geometry = createLod2Geometry(shellPositions, shellUvs, shellColors);
+  addStaticTrimesh(physics, geometry);
+  const facade = loadPbr("facade", 1, 1);
+  const shellMaterial = new THREE.MeshStandardMaterial({
+    map: facade.color, normalMap: facade.normal, roughnessMap: facade.roughness,
+    color: 0xe1d6c6, vertexColors: true, roughness: 0.84, metalness: 0.015, side: THREE.DoubleSide
+  });
+  const mesh = new THREE.Mesh(geometry, shellMaterial);
+  mesh.name = "Miami-Dade LOD2 LiDAR / planimetric MultiPatch buildings";
+  mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+  if (windowPositions.length) {
+    const windowGeometry = new THREE.BufferGeometry();
+    windowGeometry.setAttribute("position", new THREE.Float32BufferAttribute(windowPositions, 3));
+    windowGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(windowUvs, 2));
+    windowGeometry.computeVertexNormals();
+    const glass = new THREE.MeshPhysicalMaterial({
+      color: 0x6b8d99, metalness: 0.48, roughness: 0.16, clearcoat: 0.9,
+      clearcoatRoughness: 0.12, emissive: 0x071821, emissiveIntensity: 0.16, side: THREE.DoubleSide
+    });
+    const windows = new THREE.Mesh(windowGeometry, glass);
+    windows.name = "Batched LOD2 facade glazing";
+    windows.castShadow = false; windows.receiveShadow = false; scene.add(windows);
+  }
+  console.info("[Miami LOD2] " + loaded + " buildings / " + triangleCount +
+    " triangles (" + lidarCount + " LiDAR, " + planimetricCount + " planimetric)");
+  return { count: loaded, ids, bounds: lod2Bounds, lidarCount, planimetricCount, triangleCount };
 }
 
 function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positions, indices) {
@@ -246,24 +515,30 @@ function appendFacadeWindows(footprintPoints, buildingHeight, floorCount, positi
   }
 }
 
-async function addMiamiBuildingFootprints(scene, physics, onStatus) {
+async function addMiamiBuildingFootprints(scene, physics, onStatus, excludedUniqueIds = new Set(), lod2Bounds = []) {
   const response = await fetch("/assets/geo/south-beach-building-footprints.geojson", { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade footprint data unavailable (" + response.status + ")");
   const collection = await response.json();
   if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
     throw new Error("Miami-Dade footprint GeoJSON is not a FeatureCollection");
   }
-  onStatus("Building South Beach from county LiDAR / footprint records…");
+  onStatus("Filling South Beach building gaps from county 2018 footprints…");
   const geometries = [];
   const windowPositions = [];
   const windowIndices = [];
   const palette = [0xd9c4ad, 0xc4d0c8, 0xd9b3a7, 0xc7c9c3, 0xb9c8cd];
-  let loaded = 0;
+  const heightUnit = String(collection.metadata?.heightUnit || "inconclusive");
+  let loaded = 0, uniqueIdDuplicatesSkipped = 0, spatialDuplicatesSkipped = 0;
 
   for (const feature of collection.features) {
     const geometryData = feature?.geometry;
     const properties = feature?.properties || {};
     if (!geometryData) continue;
+    const uniqueId = String(properties.UNIQUEID || "").trim();
+    if (uniqueId && excludedUniqueIds.has(uniqueId)) {
+      uniqueIdDuplicatesSkipped++;
+      continue;
+    }
     const polygons = geometryData.type === "Polygon"
       ? [geometryData.coordinates]
       : geometryData.type === "MultiPolygon" ? geometryData.coordinates : [];
@@ -277,7 +552,14 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
         if (hole) shape.holes.push(hole.path);
       }
 
-      const height = buildingHeightMeters(properties);
+      const footprintBounds = buildingFootprintBounds(exterior.points);
+      if (!footprintBounds) continue;
+      if (isExistingLod2Footprint(footprintBounds, lod2Bounds)) {
+        spatialDuplicatesSkipped++;
+        continue;
+      }
+
+      const height = buildingHeightMeters(properties, heightUnit);
       appendFacadeWindows(exterior.points, height, properties.FLOORS, windowPositions, windowIndices);
       const extrusion = new THREE.ExtrudeGeometry(shape, {
         depth: height, bevelEnabled: false, curveSegments: 1, steps: 1
@@ -325,7 +607,7 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
   const buildings = new THREE.Mesh(merged, material);
   buildings.castShadow = true;
   buildings.receiveShadow = true;
-  buildings.name = "Miami-Dade 2024 building footprints";
+  buildings.name = "Miami-Dade BuildingFootprint2D gap-fill";
   scene.add(buildings);
 
   if (windowPositions.length && windowIndices.length) {
@@ -347,7 +629,10 @@ async function addMiamiBuildingFootprints(scene, physics, onStatus) {
   }
 
   geometries.forEach((geometry) => geometry.dispose());
-  return loaded;
+  console.info("[Miami 2018 gap-fill] " + loaded + " 2D-only buildings kept; " +
+    uniqueIdDuplicatesSkipped + " UNIQUEID duplicates and " + spatialDuplicatesSkipped +
+    " spatial duplicates skipped.");
+  return { count: loaded, uniqueIdDuplicatesSkipped, spatialDuplicatesSkipped };
 }
 
 function addEvidence(scene, specs) {
@@ -409,14 +694,35 @@ export async function createWorld(scene, physics, onStatus) {
   for (let i = 0; i < 8; i++) addRoadMark(scene, 86 + i * 1.1, -9.3, 0.72, 2.2, lineMat);
 
   let buildingsLoaded = 0;
-  let buildingSource = "miami-dade-gis";
+  let buildingSource = "art-deco-fallback";
+  let lod2UniqueIds = new Set();
+  let lod2Bounds = [];
+  let lod2Available = false;
   try {
-    buildingsLoaded = await addMiamiBuildingFootprints(scene, physics, onStatus);
+    const lod2 = await addMiamiLod2Buildings(scene, physics, onStatus);
+    buildingsLoaded += lod2.count;
+    lod2UniqueIds = lod2.ids;
+    lod2Bounds = lod2.bounds;
+    lod2Available = true;
+    buildingSource = "miami-dade-lod2";
   } catch (error) {
+    console.warn("[Miami-Dade LOD2]", error);
+    onStatus("LOD2 service unavailable; using 2018 county footprints…");
+  }
+  try {
+    const footprintResult = await addMiamiBuildingFootprints(
+      scene, physics, onStatus, lod2UniqueIds, lod2Bounds
+    );
+    buildingsLoaded += footprintResult.count;
+    if (footprintResult.count && lod2Available) buildingSource = "miami-dade-lod2+2018-footprint-gapfill";
+    else if (footprintResult.count) buildingSource = "miami-dade-2018-footprints";
+  } catch (error) {
+    console.warn("[Miami-Dade 2018 footprint gap-fill]", error);
+  }
+  if (buildingsLoaded === 0) {
     buildingSource = "generic-glb-fallback";
-    console.warn("[Miami-Dade footprint data]", error);
-    onStatus("GIS feed unavailable; loading licensed Art Deco fallback models…");
-    const buildings = [
+    onStatus("County 3D data unavailable; loading licensed Art Deco fallback models…");
+    const fallbackBuildings = [
       { x: -78, z: -28, name: "art-deco-apartment-building.glb", h: 24, w: 18, d: 12, yaw: 0 },
       { x: -45, z: -31, name: "art-deco-house.glb", h: 15, w: 23, d: 17, yaw: Math.PI },
       { x: -10, z: -30, name: "art-deco-apartment-building.glb", h: 28, w: 19, d: 13, yaw: 0 },
@@ -427,11 +733,11 @@ export async function createWorld(scene, physics, onStatus) {
       { x: 8, z: 31, name: "art-deco-house.glb", h: 15, w: 23, d: 17, yaw: Math.PI },
       { x: 43, z: 32, name: "art-deco-apartment-building.glb", h: 30, w: 20, d: 13, yaw: 0 }
     ];
-    const buildingResults = await Promise.allSettled(buildings.map((spec) =>
+    const fallbackResults = await Promise.allSettled(fallbackBuildings.map((spec) =>
       addBuilding(scene, physics, spec, spec.name, spec.h)
     ));
-    buildingsLoaded = buildingResults.filter((result) => result.status === "fulfilled").length;
-    buildingResults.forEach((result) => {
+    buildingsLoaded = fallbackResults.filter((result) => result.status === "fulfilled").length;
+    fallbackResults.forEach((result) => {
       if (result.status === "rejected") console.warn("[building asset]", result.reason);
     });
   }
