@@ -789,9 +789,8 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     const style = classifyBuildingArchitecture(tags, parcel, historic);
     const seed = stableArchitectureSeed(properties.UNIQUEID || properties.OBJECTID || loaded);
     if (osmFeature) osmMatched++;
-    if (String(tags.tourism || "").match(/hotel|motel|hostel|guest_house/) ||
-        /hotel|motel/i.test(String(parcel.DOR_DESC || ""))) hotelMatched++;
-    if (historicFeature) historicMatched++;
+    if (style === "hotel") hotelMatched++;
+    if (historicFeature || districtFeature) historicMatched++;
 
     const detailContext = {
       style, seed,
@@ -905,7 +904,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   }
   console.info("[Miami LOD2] " + loaded + " buildings / " + triangleCount +
     " shell triangles; " + osmMatched + " OSM matches, " + hotelMatched +
-    " hotel / motel tags, " + historicMatched + " historic parcel matches, " +
+    " hotel facade matches, " + historicMatched + " historic site / district matches, " +
     rooftopCount + " rooftop service groups; " + lidarCount + " LiDAR, " +
     planimetricCount + " planimetric.");
   return {
