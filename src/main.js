@@ -273,6 +273,7 @@ document.addEventListener("pointerlockchange", () => {
     : "WASD MOVE · SHIFT SPRINT · CTRL CROUCH · SPACE JUMP · E INTERACT · F VEHICLE · ESC RELEASE";
 });
 $("start-btn").addEventListener("click", () => {
+  initializeFootstepAudio();
   $("start").classList.add("hidden"); playing = true;
   if (canvas.requestPointerLock) canvas.requestPointerLock();
   showToast("MARA VALE · CASE FILE 01 OPENED");
