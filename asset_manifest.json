@@ -1,6 +1,6 @@
 {
   "project": "MIAMI — After Hours",
-  "slice": "Expanded South Beach street district around Ocean Drive and 10th Street",
+  "slice": "Expanded South Beach district across Ocean Drive and neighboring blocks",
   "engine": "Three.js WebGLRenderer + Rapier 3D physics",
   "assetPolicy": "Free assets only; downloaded during local, GitHub Actions or Vercel builds when upstream sources respond",
   "models": [
@@ -141,7 +141,7 @@
     "Commercial photogrammetry candidates were evaluated but not imported: Aerometrex requires a quote; 3D CAD Browser Miami 2025 excludes South Beach in its published bounds and requires a paid account.",
     "2015 LOD2 roof planes are rendered with a separate Concrete047A CC0 PBR material; wall planes retain PaintedPlaster017 CC0 PBR.",
     "LOD2 facade glazing is enhanced with batched warm-metal frames, central mullions and restrained floor stringcourses; these are procedural render details, not photographed building textures.",
-    "The playable district now queries an expanded 500m by 360m county GIS window and renders Miami-Dade road centerlines as street ribbons with parallel sidewalk strips and pedestrian crossings.",
+    "The playable district now queries an expanded 900m by 700m county GIS window and renders Miami-Dade road centerlines as street ribbons with parallel sidewalk strips and pedestrian crossings.",
     "The road network is an approximation derived from county centerlines; the layer does not supply measured curb-to-curb widths or complete sidewalk polygons.",
     "Sidewalks now use a dedicated photogrammetry-derived PavingStones144 CC0 PBR set; the Atlantic promenade uses Planks021; beach sand uses Ground055S, each with albedo, normal and roughness maps when supplied.",
     "Ocean Drive gains double-yellow center marking, locally generated Art Deco cafe terrace seating, restrained pole lighting and curbside parked vehicle dressing; these are original presentation assets rather than county GIS features.",
@@ -153,7 +153,12 @@
     "Real OSM building and historic-site names are applied only when spatial matching succeeds; unnamed buildings are not assigned invented hotel brands. Roof HVAC boxes are InstancedMesh-batched to limit draw calls.",
     "Mapped OpenStreetMap service lanes / pedestrian passages and mapped garden, grass, meadow and scrub polygons are incorporated into block-scale scene geometry; parcel and historic-district geometry remains contextual metadata and is not presented as surveyed curb or property-wall construction.",
     "City of Miami Beach cadastral query uses MapServer layer 6 Parcels (DOR_DESC, YEAR_BUILT, true site address fields), layer 7 Historic Sites, and layer 8 Historic Districts. WGS84 query bounds are converted into the local game ground-metre frame.",
-    "OpenStreetMap urban context is retrieved for mapped building, tourism, shop, amenity, access-lane, entrance and green-space features; feature availability and tags vary by property, and OSM data is licensed under ODbL with attribution."
+    "OpenStreetMap urban context is retrieved for mapped building, tourism, shop, amenity, access-lane, entrance and green-space features; feature availability and tags vary by property, and OSM data is licensed under ODbL with attribution.",
+    "The v0.9.0 GIS build uses one shared 900m × 700m Web Mercator query extent (approximately 810m × 630m ground coverage at the map origin) for 2015 LOD2, 2018 footprints, county street centerlines, City of Miami Beach cadastral / historic layers and OpenStreetMap context.",
+    "Every LOD2 facade receives a deterministic source-ID / parcel / year / height design signature; window proportions, bay spacing, pilasters, eyebrow depth, balcony rhythm, podium relief and stepped cornice tiers vary by property rather than using one repeated hotel facade.",
+    "Facade medium and fine detail is batched into 300m spatial chunks and distance-gated at 315m and 172m from the player camera; this is geometry detail LOD, not asynchronous world streaming.",
+    "Mapped courtyard greens are merged into a shared mesh and sea-grape shrubs are instanced to constrain draw calls as the GIS area expands.",
+    "The beach-side park, boardwalk, sand corridor and water surface now extend roughly 650m north-south; road fallback and ground collision extents are enlarged to support the neighboring block footprint."
   ],
   "geographicData": [
     {
@@ -163,7 +168,7 @@
       "year": 2015,
       "geometryType": "Z-enabled MultiPatch",
       "url": "https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/services/MiamiBeach_3DModel_WSL1/FeatureServer/1",
-      "coverage": "Miami Beach; queried game block around 10th Street & Ocean Drive",
+      "coverage": "Miami Beach; queried in the shared 900m × 700m projected South Beach game extent",
       "sources": {
         "L": "LiDAR",
         "P": "Miami-Dade planimetric"
@@ -178,7 +183,7 @@
       "layer": 0,
       "year": 2018,
       "url": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0",
-      "coverage": "South Beach 10th Street & Ocean Drive gap-fill only",
+      "coverage": "Shared 900m × 700m projected South Beach extent; 2D gap-fill only",
       "fields": [
         "UNIQUEID",
         "SOURCE",
@@ -196,7 +201,7 @@
       "layer": 26,
       "year": "Current published county street network",
       "url": "https://gisweb.miamidade.gov/arcgis/rest/services/MapCache/BaseMap/MapServer/26",
-      "coverage": "Expanded South Beach query envelope around Ocean Drive and 10th Street",
+      "coverage": "Shared 900m × 700m projected South Beach query envelope around Ocean Drive and 10th Street",
       "geometry": "WGS84 street centerlines used to build road ribbons, parallel sidewalks and junction crossings",
       "attribution": "Miami-Dade County, ITD - GIS",
       "note": "Street widths are presentation estimates because this layer supplies centerlines, not surveyed pavement edges."
@@ -206,7 +211,7 @@
       "provider": "City of Miami Beach GIS",
       "layer": 6,
       "url": "https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/6",
-      "coverage": "South Beach query window around Ocean Drive and 10th Street",
+      "coverage": "Shared South Beach GIS query window around Ocean Drive and 10th Street",
       "geometry": "WGS84 parcel polygons used for spatially matching building-use and year-built metadata to county LOD2 shells",
       "fields": [
         "FOLIO",
@@ -224,7 +229,7 @@
       "provider": "City of Miami Beach GIS",
       "layer": 7,
       "url": "https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/7",
-      "coverage": "Historic site polygons intersecting the South Beach game window",
+      "coverage": "Historic site polygons intersecting the shared expanded South Beach game window",
       "geometry": "WGS84 designated site polygons and mapped historic building names",
       "fields": [
         "HPS_number",
@@ -239,7 +244,7 @@
       "provider": "City of Miami Beach GIS",
       "layer": 8,
       "url": "https://gis.miamibeachfl.gov/public/rest/services/gc/gc_Cadastral/MapServer/8",
-      "coverage": "Official historic-district polygons intersecting the South Beach game window",
+      "coverage": "Official historic-district polygons intersecting the shared expanded South Beach game window",
       "geometry": "WGS84 district polygons used to apply the Tropical Deco facade profile to buildings within designated districts",
       "fields": [
         "HPS_number",
@@ -253,11 +258,22 @@
       "name": "OpenStreetMap South Beach building and frontage context",
       "provider": "OpenStreetMap contributors",
       "url": "https://www.openstreetmap.org/",
-      "coverage": "Building and street-block features around the Ocean Drive / 10th Street game origin",
+      "coverage": "Building and street-block features in the shared expanded South Beach query window",
       "geometry": "Building / venue outlines, hotel and shop tags, entrances, service lanes, pedestrian passages and mapped green-space polygons / nodes",
       "license": "Open Database License (ODbL)",
       "attribution": "© OpenStreetMap contributors"
     }
   ],
-  "version": "0.8.0"
+  "version": "0.9.0",
+  "geographicQueryExtent": {
+    "projectedWidthMeters": 900,
+    "projectedHeightMeters": 700,
+    "approximateGroundWidthMeters": 810,
+    "approximateGroundHeightMeters": 630,
+    "mapOrigin": {
+      "longitude": -80.13053,
+      "latitude": 25.7805
+    },
+    "note": "One shared extent drives the county 2015 LOD2, 2018 footprints, county streets, Miami Beach cadastral / historic layers and OpenStreetMap queries."
+  }
 }
