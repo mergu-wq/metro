@@ -13,7 +13,9 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 - Dedicated ambientCG PBR surfaces for asphalt, concrete, photogrammetry paving stones, weathered timber boardwalk and beach sand; color, normal and roughness maps respond to the scene lighting.
 - A Lummus Park coastal verge with instanced grass / sea-grape planting, Ocean Drive cafe parasols and seating, curbside parked vehicles, double-yellow centre marking and calibrated street lamps.
 - OpenStreetMap block passages, service alleys and mapped pocket-garden / green-space geometry, plus visible attribution to Miami-Dade County, City of Miami Beach and OpenStreetMap contributors.
-- Atmospheric procedural Miami sky for daytime, night stars and moon, restrained bloom, calibrated key / fill lighting, rain-driven surface wetness, fog, rain particles and planar puddle reflection.
+- Cinematic render chain with SSAO, calibrated bloom, teal-shadow / warm-highlight color grade, lens vignette, fine film grain and sun-position-aware flare; day/night and rain values update the look in real time.
+- Custom Atlantic water shader with multi-frequency wave motion, analytic normals, Fresnel sky reflection, moving shoreline foam, depth tint and rain-softened specular response.
+- Rain-only planar street reflection and physical clearcoat response on wet asphalt, paving and promenade surfaces; a CINEMA ON/OFF switch lets the player disable the post-process look without removing world materials.
 - Five-step investigation arc with five individually modeled evidence props: a photograph, camera memory card, hotel keycard, harbor ledger and voice recorder.
 - A persistent case journal (J) that records recovered evidence, reveals analysis notes, pauses player simulation while open and migrates existing three-clue v2 saves without discarding progress.
 - Evidence markers animate subtly and distinguish the active lead from unrecovered future clues.
@@ -130,6 +132,12 @@ The expanded beach presentation extends the Lummus Park lawn, boardwalk, sand co
 
 **Scope remains explicit:** the primary building shells are real county 2015 LOD2 geometry, not fully textured photogrammetric hotel scans. Facade ornament is procedural, driven by public map metadata and stable source IDs. The wider query may return more buildings and street context, but feature counts depend on upstream service coverage at build time. Full district streaming and photographed Miami facades remain future work.
 
+
+## Cinematic rendering and Atlantic water — v0.11.0
+
+The render graph now places a lightweight cinematic grade after SSAO / bloom and before the final output transform. It adds a restrained teal-shadow / warm-highlight response, vignette, time-varying fine grain and a sun-position-aware screen-space lens veil. The effect reacts to day, night and rain states and can be disabled with the CINEMA ON/OFF HUD switch. Bloom threshold and strength are selected from the current environment profile rather than remaining fixed.
+
+The Atlantic surface is now a dedicated ShaderMaterial: four moving wave frequencies displace the water in the vertex shader; analytic surface normals drive Fresnel sky reflection and specular sun glints. A moving, irregular shore band creates foam and the water colour shifts from tropical shallows to deep Atlantic blue. Rain broadens the specular response. Wet asphalt gains a physical clearcoat layer, and the small planar street reflector is only enabled during rain. These effects are GPU-shaded and do not add per-frame CPU vertex-normal recomputation to the ocean.
 
 ## Surveyed road-edge integration — v0.10.0
 
