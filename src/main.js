@@ -37,6 +37,7 @@ sun.shadow.camera.near = 1; sun.shadow.camera.far = 230;
 sun.shadow.bias = -0.00018; scene.add(sun);
 const pipeline = createRenderPipeline(renderer, scene, camera);
 const rain = createRain(scene);
+$("render-scale").textContent = currentPixelRatio.toFixed(2) + "×";
 let lowPerformanceWindows = 0, highPerformanceWindows = 0;
 
 function applyRenderScale(nextScale) {
