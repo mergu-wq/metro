@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { inflateSync, inflateRawSync, unzipSync } from "node:zlib";
+import { parseMultiPatchBinaryPatches } from "./lib/multipatch.js";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
 const outputFile = path.join(outputDir, "south-beach-lod2-buildings.geojson");
@@ -8,105 +8,6 @@ const endpoint = "https://services.arcgis.com/dVL5xxth19juhrDY/ArcGIS/rest/servi
 const mapOrigin = { longitude: -80.13053, latitude: 25.78050 };
 const envelope = {"xmin":-8920195.79659513,"ymin":2971866.2293168344,"xmax":-8919983.79659513,"ymax":2971974.2293168344,"spatialReference":{"wkid":102100}};
 const pageSize = 500;
-
-function decodeBinaryPatches(binaryPatches) {
-  if (typeof binaryPatches !== "string" || !binaryPatches.length) {
-    throw new Error("MultiPatch geometry has no binaryPatches payload");
-  }
-  const encoded = Buffer.from(binaryPatches, "base64");
-  const diagnostics = [];
-  for (const offset of [0, 4, 8, 12, 16, 20, 24, 28, 32]) {
-    if (offset >= encoded.length) continue;
-    for (const [name, decoder] of [["zlib", inflateSync], ["raw-deflate", inflateRawSync], ["zip", unzipSync]]) {
-      try {
-        const decoded = decoder(encoded.subarray(offset));
-        const shapeType = decoded.length >= 4 ? decoded.readInt32LE(0) : -1;
-        diagnostics.push({ offset, decoder: name, length: decoded.length, firstBytes: decoded.subarray(0, 24).toString("hex"), shapeType });
-        if (shapeType === 31 || decoded.length > 1024) return { bytes: decoded, offset, decoder: name, diagnostics };
-      } catch (error) {
-        diagnostics.push({ offset, decoder: name, error: error.code || error.message });
-      }
-    }
-  }
-  throw new Error("Could not decode binaryPatches as a compressed ESRI MultiPatch record: " + JSON.stringify(diagnostics.slice(0, 18)));
-}
-
-function asPoint(value) {
-  if (Array.isArray(value) && value.length >= 3 &&
-      value.slice(0,3).every((part)=>typeof part==="number"&&Number.isFinite(part))) return value.slice(0,3);
-  if (value && typeof value==="object" &&
-      Number.isFinite(value.x)&&Number.isFinite(value.y)&&Number.isFinite(value.z)) return [value.x,value.y,value.z];
-  return null;
-}
-function normalizePoints(part) {
-  const source = Array.isArray(part) ? part : part?.points;
-  if (!Array.isArray(source)) return [];
-  return source.map(asPoint).filter(Boolean);
-}
-function closeRing(points) {
-  if (points.length < 3) return null;
-  const first=points[0],last=points[points.length-1];
-  if (first[0]!==last[0]||first[1]!==last[1]||first[2]!==last[2]) return [...points,first];
-  return points;
-}
-function triangleRing(a,b,c) { return closeRing([a,b,c]); }
-
-function multiPatchToGeoJson(geometry) {
-  if (!geometry || typeof geometry!=="object") return null;
-  const polygons=[];
-  for (const part of (geometry.rings||[])) {
-    const points=normalizePoints(part);
-    const ring=closeRing(points);
-    if (ring) polygons.push([ring]);
-  }
-  const strips=geometry.triangleStrips||geometry.strips||[];
-  for (const strip of strips) {
-    const points=normalizePoints(strip);
-    for (let i=2;i<points.length;i++) {
-      const tri=i%2===0
-        ? triangleRing(points[i-2],points[i-1],points[i])
-        : triangleRing(points[i-1],points[i-2],points[i]);
-      if (tri) polygons.push([tri]);
-    }
-  }
-  const fans=geometry.triangleFans||geometry.fans||[];
-  for (const fan of fans) {
-    const points=normalizePoints(fan);
-    for (let i=2;i<points.length;i++) {
-      const tri=triangleRing(points[0],points[i-1],points[i]);
-      if (tri) polygons.push([tri]);
-    }
-  }
-  const triangles=geometry.triangles||[];
-  for (const patch of triangles) {
-    const points=normalizePoints(patch);
-    for (let i=0;i+2<points.length;i+=3) {
-      const tri=triangleRing(points[i],points[i+1],points[i+2]);
-      if (tri) polygons.push([tri]);
-    }
-  }
-  for (const patch of (geometry.patches||[])) {
-    const type=String(patch.type||patch.patchType||"").toLowerCase();
-    const points=normalizePoints(patch);
-    if (type.includes("strip")||patch.type===0) {
-      for (let i=2;i<points.length;i++) {
-        const tri=i%2===0?triangleRing(points[i-2],points[i-1],points[i]):triangleRing(points[i-1],points[i-2],points[i]);
-        if (tri) polygons.push([tri]);
-      }
-    } else if (type.includes("fan")||patch.type===1) {
-      for (let i=2;i<points.length;i++) {
-        const tri=triangleRing(points[0],points[i-1],points[i]);
-        if (tri) polygons.push([tri]);
-      }
-    } else {
-      const ring=closeRing(points);
-      if (ring) polygons.push([ring]);
-    }
-  }
-  return polygons.length
-    ? { type:"MultiPolygon", coordinates:polygons }
-    : null;
-}
 
 function visitCoordinates(value, callback) {
   if (!Array.isArray(value)) return;
@@ -156,18 +57,23 @@ try {
         "; geometry keys="+JSON.stringify(Object.keys(first.geometry||{}))+
         "; sample geometry="+JSON.stringify(first.geometry||{}).slice(0,700));
     }
-    for(const raw of page.features) {
-      if (raw.geometry?.binaryPatches) {
-        const decoded = decodeBinaryPatches(raw.geometry.binaryPatches);
-        console.log("[Miami LOD2 binary] id=" + (raw.attributes?.OBJECTID ?? "n/a") +
-          "; decode=" + decoded.decoder + "; offset=" + decoded.offset +
-          "; bytes=" + decoded.bytes.length + "; prefix=" + decoded.bytes.subarray(0, 160).toString("hex") +
-          "; shapeTypeOffsets=" + JSON.stringify((() => { const found=[]; for(let i=0;i+4<=decoded.bytes.length;i++) if(decoded.bytes.readInt32LE(i)===31) found.push(i); return found.slice(0,24); })()));
-      } else {
-        console.log("[Miami LOD2 binary] geometry has no binaryPatches key: " + JSON.stringify(Object.keys(raw.geometry || {})));
+    for (const raw of page.features) {
+      if (!raw.geometry?.binaryPatches) {
+        console.warn("[Miami LOD2] feature " + raw.attributes?.OBJECTID + " did not contain binaryPatches");
+        continue;
       }
-      const geometry=multiPatchToGeoJson(raw.geometry);
-      if(geometry) converted.push({ type:"Feature", properties:raw.attributes||raw.properties||{}, geometry });
+      const decoded = parseMultiPatchBinaryPatches(raw.geometry.binaryPatches);
+      const attributes = raw.attributes || raw.properties || {};
+      console.log("[Miami LOD2 binary] id=" + (attributes.OBJECTID ?? "n/a") +
+        "; parts=" + decoded.numParts + "; points=" + decoded.numPoints +
+        "; z=" + decoded.zMin + "…" + decoded.zMax +
+        "; patch types=" + JSON.stringify(decoded.partTypeCounts) +
+        "; triangles=" + decoded.triangleCount + "; buffer bytes=" + decoded.bufferLength);
+      converted.push({
+        type: "Feature",
+        properties: attributes,
+        geometry: decoded.geometry
+      });
     }
     exceeded=Boolean(page.exceededTransferLimit);
     lastPageCount=page.features.length;offset+=lastPageCount;pageCount++;

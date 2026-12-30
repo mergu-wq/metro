@@ -135,6 +135,7 @@ function addStreetFurniture(scene, lamps) {
 }
 
 const MIAMI_MAP_ORIGIN = { longitude: -80.13053, latitude: 25.78050 };
+const MIAMI_MAP_ORIGIN_3857 = { x: -8920089.79659513, y: 2971920.2293168344 };
 const METERS_PER_DEGREE_LATITUDE = 110540;
 const METERS_PER_DEGREE_LONGITUDE = 111320 * Math.cos(MIAMI_MAP_ORIGIN.latitude * Math.PI / 180);
 
@@ -201,10 +202,11 @@ function collectGeoJsonPositions(value, output = []) {
   return output;
 }
 function localLod2Point(coordinate, minElevation) {
+  // Native MultiPatch binary geometry is queried in EPSG:3857 metres, not lon/lat.
   return new THREE.Vector3(
-    (coordinate[0] - MIAMI_MAP_ORIGIN.longitude) * METERS_PER_DEGREE_LONGITUDE,
+    coordinate[0] - MIAMI_MAP_ORIGIN_3857.x,
     coordinate[2] - minElevation,
-    -(coordinate[1] - MIAMI_MAP_ORIGIN.latitude) * METERS_PER_DEGREE_LATITUDE
+    -(coordinate[1] - MIAMI_MAP_ORIGIN_3857.y)
   );
 }
 function cleanLod2Ring(ring, minElevation) {
