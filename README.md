@@ -10,8 +10,11 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 - 10 county LOD2 building shells in the tested South Beach extract, with roof planes split to their own PBR material, batched framed glazing / mullions / floor stringcourses, CC0 Art Deco GLB fallback, palm-tree instancing and a GLB vehicle.
 - ambientCG PBR asphalt/concrete map download and unpack step.
 - SSAO, restrained emissive bloom, one directional key light, controlled local street lights, fog, rain particles, day/night switch and a planar puddle reflection.
-- Three original evidence interactions and localStorage progress persistence.
+- Five-step investigation arc with five individually modeled evidence props: a photograph, camera memory card, hotel keycard, harbor ledger and voice recorder.
+- A persistent case journal (J) that records recovered evidence, reveals analysis notes, pauses player simulation while open and migrates existing three-clue v2 saves without discarding progress.
+- Evidence markers animate subtly and distinguish the active lead from unrecovered future clues.
 - Low-volume generated footstep effects, movement bob and input clearing when the browser window loses focus.
+- Adaptive render resolution: repeated low-FPS windows lower pixel density in small steps; sustained headroom restores it toward the device's capped native scale.
 - Local source/manifest validation through `npm test`.
 - A lightweight moving-car route prototype and a simple first-person driving mode.
 
@@ -38,17 +41,18 @@ Open http://localhost:8000. Do not open the module-based game as a file URL.
 | Space | Jump |
 | E | Examine evidence / enter nearby vehicle |
 | F | Enter or exit vehicle |
-| Esc | Release mouse |
+| J | Open / close the case journal (pauses player movement) |
+| Esc | Release mouse / close journal |
 
 ## Asset delivery
 
-The build script downloads the listed CC0 GLB models from Mint's free-model endpoints and PBR JPEG texture maps from ambientCG. Every GLB is checked for the glTF binary header before being written. If an upstream endpoint is unavailable, the build reports the missing asset and does not manufacture a substitute model. Check Vercel build logs for the asset and material status lines.
+The build script downloads the listed CC0 GLB models from Mint's free-model endpoints and PBR JPEG texture maps from ambientCG. Every GLB is checked for the glTF binary header before being written. If an upstream endpoint is unavailable, the build reports the missing asset and does not manufacture a substitute model. Check GitHub Actions build logs for the asset and material status lines.
 
 See CREDITS_AND_LICENSES.md and asset_manifest.json.
 
 ## Important limitations — not a finished AAA game
 
-This is an initial playable foundation, not a completed photorealistic open-world game.
+This is an expanded playable vertical slice, not a completed photorealistic open-world game.
 
 - South Beach uses the county's real 2015 LOD2 MultiPatch buildings (LiDAR / county planimetric source, roof forms and Z geometry), then adds unmatched records from the county-wide 2018 footprint layer. Both coordinate systems are converted to the same local ground-metre frame, and 2D buildings already represented by 3D geometry are filtered using IDs and spatial overlap. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
 - The Art Deco fallback models are generic CC0 models, not scans or exact reproductions of named Miami hotels. County LOD2 shells use a static Rapier triangle mesh derived from their real MultiPatch faces; 2D gap-fill buildings use a separate footprint-derived triangle mesh; fallback GLB buildings retain simplified box proxies.
