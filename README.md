@@ -59,3 +59,10 @@ This is an initial playable foundation, not a completed photorealistic open-worl
 - No browser end-to-end acceptance test has yet certified every control on every device.
 
 Do not describe this repository state as complete. The next milestone should replace generic block placement with licensed, geographically grounded Miami environment data and add rigged, animated NPCs, robust mesh collision, vehicle handling and chunk streaming.
+
+
+## South Beach GIS block
+
+The build optionally fetches a small, geographically bounded GeoJSON extract from the Miami-Dade BuildingFootprint2D FeatureServer. The origin is 10th Street & Ocean Drive in Miami Beach. Buildings are generated from the county's actual polygon footprints and height attribute, then batched into a single render mesh; approximate AABB colliders are added to the physics world. This is footprint-based massing rather than photogrammetry or LOD2 facade geometry.
+
+If the public ArcGIS service is unavailable during a build, the project keeps the existing CC0 Art Deco GLB fallback models. The runtime status label distinguishes the county-GIS path from the fallback. The data source, attribution and current height-unit assumption are documented in CREDITS_AND_LICENSES.md.

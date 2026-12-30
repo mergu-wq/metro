@@ -5,5 +5,17 @@ const required = ['src/main.js','src/world.js','src/physics.js','src/effects.js'
 const errors = [];
 for (const file of required) { try { const stat = await fs.stat(path.join(root,file)); if (!stat.isFile() || stat.size === 0) errors.push(file+' is empty or not a file'); } catch { errors.push(file+' is missing'); } }
 try { JSON.parse(await fs.readFile(path.join(root,'asset_manifest.json'),'utf8')); } catch (error) { errors.push('asset_manifest.json is invalid: '+error.message); }
+try {
+  const geoPath = path.join(root, 'assets/geo/south-beach-building-footprints.geojson');
+  const geoStat = await fs.stat(geoPath);
+  if (geoStat.isFile() && geoStat.size > 0) {
+    const geo = JSON.parse(await fs.readFile(geoPath, 'utf8'));
+    if (geo.type !== 'FeatureCollection' || !Array.isArray(geo.features) || geo.features.length === 0) {
+      errors.push('South Beach GeoJSON has no valid building features');
+    }
+  }
+} catch (error) {
+  if (error.code !== 'ENOENT') errors.push('South Beach GeoJSON is invalid: ' + error.message);
+}
 if (errors.length) { for (const error of errors) console.error('[validation error] '+error); process.exitCode=1; }
 else console.log('[validation] required source files and JSON manifest are valid');

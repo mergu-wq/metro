@@ -295,9 +295,11 @@ async function initialize() {
     world.interactables.forEach((item) => {
       if (collected[item.index]) { item.collected = true; item.group.visible = false; }
     });
-    $("world-status").textContent = "SOUTH BEACH · PLAYABLE SLICE";
+    $("world-status").textContent = world.buildingSource === "miami-dade-gis"
+      ? "SOUTH BEACH · MIAMI-DADE GIS"
+      : "SOUTH BEACH · ART DECO FALLBACK";
     $("loading").classList.add("hidden");
-    showToast(world.buildingsLoaded + " ART DECO MODELS · " + (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));
+    showToast(world.buildingsLoaded + (world.buildingSource === "miami-dade-gis" ? " MIAMI GIS BUILDINGS" : " ART DECO MODELS") + " · " + (world.palmsLoaded ? "PALM INSTANCING READY" : "PALM ASSET MISSING"));
     requestAnimationFrame(loop);
   } catch (error) {
     console.error("MIAMI startup failed:", error);

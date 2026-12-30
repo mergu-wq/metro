@@ -80,6 +80,25 @@
     "The district block is not yet geographically aligned to surveyed Miami streets.",
     "Generic model assets are not photogrammetric copies of named Miami buildings.",
     "NPC asset is not yet wired into gameplay and no skeletal NPC animation is claimed.",
-    "Missing downloads are not silently replaced by placeholder building geometry."
+    "Missing downloads are not silently replaced by placeholder building geometry.",
+    "The South Beach block is centered on 10th Street & Ocean Drive and uses a county GIS building-footprint extract when the public ArcGIS service is available.",
+    "The GIS footprint mesh is approximate extruded massing, not scanned facade texture or photogrammetric geometry."
+  ],
+  "geographicData": [
+    {
+      "name": "Miami-Dade BuildingFootprint2D",
+      "provider": "Miami-Dade County Information Technology Department",
+      "url": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0",
+      "coverage": "South Beach 10th Street & Ocean Drive local block",
+      "fields": [
+        "UNIQUEID",
+        "SOURCE",
+        "YEARUPDATE",
+        "TYPE",
+        "HEIGHT"
+      ],
+      "geometry": "2D polygon footprints; extruded into approximate building massing at runtime",
+      "note": "Not photogrammetry or LOD2 roof geometry. HEIGHT is currently interpreted as US feet pending source-side unit confirmation."
+    }
   ]
 }

@@ -33,6 +33,13 @@ The asset pages publish the materials under CC0. ZIP downloads are requested by 
 - Miami-Dade County Open Data Hub: https://opendata.miamidade.gov/ — public machine-readable spatial and tabular datasets.
 - Miami-Dade Building Footprints metadata: https://gdsc.idsc.miami.edu/detail/mdc_building_footprints — footprint records include height, source and year metadata. This is a researched future district source, not yet integrated into the playable scene.
 
+## Miami-Dade building footprint data
+
+- Miami-Dade County, BuildingFootprint2D FeatureServer: https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0
+- Layer metadata describes polygon building footprints and the UNIQUEID, SOURCE, YEARUPDATE, TYPE and HEIGHT attributes. The dataset includes LiDAR-derived and county planimetric sources; see the [University of Miami dataset record](https://gdsc.idsc.miami.edu/detail/mdc_building_footprints) and [ArcGIS layer metadata](https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/BuildingFootprint2D_gdb/FeatureServer/0).
+- The current query is limited to the 10th Street & Ocean Drive area in South Beach. The mesh is an extrusion of 2D footprints, not a photogrammetric scan. The HEIGHT field is interpreted as US feet for this pass and should be verified before wider district use.
+- Map origin reference: 10th St. & Ocean Dr., Miami Beach, coordinates 25.78050, -80.13053 (Florida public beach access record).
+
 ## Project code
 
 Original game code in this repository is maintained for the MIAMI — After Hours project. Third-party assets and libraries remain subject to their respective licenses. Do not remove this file or the upstream license/attribution terms.
