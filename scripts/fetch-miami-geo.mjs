@@ -53,13 +53,15 @@ try {
   const features = [];
   let offset = 0;
   let transferLimitExceeded = false;
+  let lastPageCount = pageSize;
   do {
     const page = await fetchPage(offset);
     features.push(...page.features);
     transferLimitExceeded = Boolean(page.properties?.exceededTransferLimit || page.exceededTransferLimit);
-    offset += page.features.length;
-    if (!page.features.length || page.features.length < pageSize) break;
-  } while (transferLimitExceeded || offset === pageSize);
+    lastPageCount = page.features.length;
+    offset += lastPageCount;
+    if (!lastPageCount || (lastPageCount < pageSize && !transferLimitExceeded)) break;
+  } while (transferLimitExceeded || lastPageCount === pageSize);
 
   if (!features.length) throw new Error("No building footprints found inside the South Beach query envelope");
   const collection = {
