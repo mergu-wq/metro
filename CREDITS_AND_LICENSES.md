@@ -52,3 +52,13 @@ The asset pages publish the materials under CC0. ZIP downloads are requested by 
 
 Original game code in this repository is maintained for the MIAMI — After Hours project. Third-party assets and libraries remain subject to their respective licenses. Do not remove this file or the upstream license/attribution terms.
 
+
+
+## Photogrammetry source review — not imported
+
+- Aerometrex, Miami 2 cm 3D Model: https://aerometrex.com/models/miami-3d-model-2cm/
+- The vendor describes a fully textured aerial-photogrammetry mesh captured January–April 2021 at 2 cm GSD over 9.1 km², with 5 cm RMSE and possible outputs including Cesium 3D Tiles, FBX, i3S-SLPK and OBJ. The page routes acquisition through a quote request; it does not provide a free downloadable asset or an open redistribution license. It is therefore not included in this free-asset build. The coverage diagram suggests a Miami Beach strip, but exact South Beach block coverage must be verified by the vendor.
+- 3D CAD Browser, Miami City 2025: https://www.3dcadbrowser.com/3d-model/miami-city-fl-usa-2025
+- Its published bounds are longitude -80.2311 to -80.1751; the current South Beach game origin is around -80.13053, east of that extent. The page also requires a paid account. It is not used.
+- No freely downloadable, openly licensed, city-scale photogrammetry mesh with verified coverage of the current 10th Street & Ocean Drive block was identified during this source review. The county LOD2 geometry remains the free, geographically aligned 3D source.
+
