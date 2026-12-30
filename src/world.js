@@ -1069,10 +1069,12 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
 
   const geometry = createLod2Geometry(shellPositions, shellUvs, shellColors);
   const facade = loadPbr("facade", 1, 1);
-  const shellMaterial = new THREE.MeshStandardMaterial({
+  const shellMaterial = new THREE.MeshPhysicalMaterial({
     map: facade.color, normalMap: facade.normal, roughnessMap: facade.roughness,
-    color: 0xe1d6c6, vertexColors: true, roughness: 0.84, metalness: 0.015, side: THREE.DoubleSide
+    color: 0xe1d6c6, vertexColors: true, roughness: 0.84, metalness: 0.012,
+    clearcoat: 0.08, clearcoatRoughness: 0.72, side: THREE.DoubleSide
   });
+  enhancePhotorealMaterial(shellMaterial, { kind: "facade", environmentIntensity: 0.72 });
   const mesh = new THREE.Mesh(geometry, shellMaterial);
   mesh.name = "Miami-Dade LOD2 building shells with real county geometry";
   mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
@@ -1080,12 +1082,13 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
   if (roofPositions.length) {
     const roofGeometry = createLod2Geometry(roofPositions, roofUvs, roofColors);
     const roofMaps = loadPbr("concrete", 1, 1);
-    const roofMaterial = new THREE.MeshStandardMaterial({
+    const roofMaterial = new THREE.MeshPhysicalMaterial({
       map: roofMaps.color, normalMap: roofMaps.normal, roughnessMap: roofMaps.roughness,
-      aoMap: roofMaps.ao, aoMapIntensity: 0.58,
-      color: 0xc9c0b0, vertexColors: true, roughness: 0.9, metalness: 0.015,
-      side: THREE.DoubleSide
+      aoMap: roofMaps.ao, aoMapIntensity: 0.72,
+      color: 0xc9c0b0, vertexColors: true, roughness: 0.9, metalness: 0.012,
+      clearcoat: 0.035, clearcoatRoughness: 0.82, side: THREE.DoubleSide
     });
+    enhancePhotorealMaterial(roofMaterial, { kind: "roof", environmentIntensity: 0.64 });
     const roofMesh = new THREE.Mesh(roofGeometry, roofMaterial);
     roofMesh.name = "LOD2 roofs with separate concrete PBR";
     roofMesh.castShadow = true; roofMesh.receiveShadow = true; scene.add(roofMesh);
@@ -1103,6 +1106,10 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     detailLodChunks,
     setDayEnvironment(isDay) {
       litWindowMeshes.forEach((mesh) => { mesh.visible = !isDay; });
+    },
+    setWetness(amount) {
+      setPhotorealWetness(shellMaterial, amount);
+      if (roofPositions.length) setPhotorealWetness(scene.getObjectByName("LOD2 roofs with separate concrete PBR")?.material, amount * 0.2);
     },
     updateDetailLod(position, force = false) {
       updateFacadeDetailLods(detailLodChunks, position, force);
@@ -2238,34 +2245,44 @@ export async function createWorld(scene, physics, onStatus) {
   const deck = loadPbr("deck", 4, 92);
   const sandMaps = loadPbr("sand", 38, 190);
   const metalMaps = loadPbr("metal", 2, 2);
-  const metalMaterial = new THREE.MeshStandardMaterial({
+  const metalMaterial = new THREE.MeshPhysicalMaterial({
     map: metalMaps.color, normalMap: metalMaps.normal, roughnessMap: metalMaps.roughness,
     metalnessMap: metalMaps.metalness, aoMap: metalMaps.ao,
     bumpMap: metalMaps.displacement, bumpScale: 0.012,
-    color: 0xc7cecb, metalness: 0.84, roughness: 0.48
+    color: 0xc7cecb, metalness: 0.84, roughness: 0.48,
+    clearcoat: 0.24, clearcoatRoughness: 0.34, envMapIntensity: 1.24
   });
+  enhancePhotorealMaterial(metalMaterial, { kind: "metal", environmentIntensity: 1.24 });
   const asphaltMaterial = new THREE.MeshPhysicalMaterial({
     map: asphalt.color, normalMap: asphalt.normal, roughnessMap: asphalt.roughness,
     aoMap: asphalt.ao, bumpMap: asphalt.displacement, bumpScale: 0.008,
-    roughness: 0.72, metalness: 0.03, color: 0x92999a,
-    clearcoat: 0.06, clearcoatRoughness: 0.62
+    roughness: 0.72, metalness: 0.025, color: 0x92999a,
+    clearcoat: 0.08, clearcoatRoughness: 0.62, envMapIntensity: 0.78
   });
-  const concreteMaterial = new THREE.MeshStandardMaterial({
+  enhancePhotorealMaterial(asphaltMaterial, { kind: "pavement", environmentIntensity: 0.78 });
+  const concreteMaterial = new THREE.MeshPhysicalMaterial({
     map: concrete.color, normalMap: concrete.normal, roughnessMap: concrete.roughness,
-    aoMap: concrete.ao, roughness: 0.86, metalness: 0.0, color: 0xb1ada3
+    aoMap: concrete.ao, aoMapIntensity: 0.78, roughness: 0.86, metalness: 0.0,
+    color: 0xb1ada3, clearcoat: 0.035, clearcoatRoughness: 0.82, envMapIntensity: 0.62
   });
-  const sidewalkMaterial = new THREE.MeshStandardMaterial({
+  enhancePhotorealMaterial(concreteMaterial, { kind: "roof", environmentIntensity: 0.62 });
+  const sidewalkMaterial = new THREE.MeshPhysicalMaterial({
     map: pavers.color, normalMap: pavers.normal, roughnessMap: pavers.roughness,
-    roughness: 0.9, metalness: 0.01, color: 0xe0ddd4
+    roughness: 0.9, metalness: 0.008, color: 0xe0ddd4,
+    clearcoat: 0.025, clearcoatRoughness: 0.84, envMapIntensity: 0.72
   });
-  const deckMaterial = new THREE.MeshStandardMaterial({
+  enhancePhotorealMaterial(sidewalkMaterial, { kind: "pavement", environmentIntensity: 0.72 });
+  const deckMaterial = new THREE.MeshPhysicalMaterial({
     map: deck.color, normalMap: deck.normal, roughnessMap: deck.roughness,
-    roughness: 0.86, metalness: 0.01, color: 0xe1d1b4
+    roughness: 0.86, metalness: 0.008, color: 0xe1d1b4,
+    clearcoat: 0.035, clearcoatRoughness: 0.78, envMapIntensity: 0.58
   });
+  enhancePhotorealMaterial(deckMaterial, { kind: "pavement", environmentIntensity: 0.58 });
   const sandMaterial = new THREE.MeshStandardMaterial({
     map: sandMaps.color, normalMap: sandMaps.normal, roughnessMap: sandMaps.roughness,
     roughness: 0.98, metalness: 0.0, color: 0xe5d4ad
   });
+  enhancePhotorealMaterial(sandMaterial, { kind: "pavement", environmentIntensity: 0.42 });
   const fallbackStreetGroup = new THREE.Group();
   fallbackStreetGroup.name = "Hand-authored street fallback — hidden when county centerlines load";
   scene.add(fallbackStreetGroup);
@@ -2418,7 +2435,7 @@ export async function createWorld(scene, physics, onStatus) {
     vehicleMesh = carGltf.scene;
     normalizeModel(vehicleMesh, 1.55);
     vehicleMesh.position.set(-8, 0, 5.4); vehicleMesh.rotation.y = Math.PI;
-    vehicleMesh.traverse((child) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
+    enhanceModelMaterials(vehicleMesh, "paint");
     scene.add(vehicleMesh);
     vehicle = { ...createVehicleBody(physics, -8, 5.4), mesh: vehicleMesh, yaw: Math.PI, speed: 0, length: 4.3 };
     for (const [index, placement] of (streetNetwork?.parkingPlacements || []).slice(0, 4).entries()) {
@@ -2465,6 +2482,7 @@ export async function createWorld(scene, physics, onStatus) {
     palmsLoaded: palmInstances.length > 0,
     setEnvironment(day, wet, weather = "clear") {
       beachDistrict.setEnvironment(day, wet, weather);
+      architectureStats.setDayEnvironment?.(day);
     },
     setWetness(enabled, amount = enabled ? 1 : 0) {
       const wet = THREE.MathUtils.clamp(amount, 0, 1);
@@ -2474,6 +2492,10 @@ export async function createWorld(scene, physics, onStatus) {
       sidewalkMaterial.roughness = THREE.MathUtils.lerp(0.9, 0.46, wet);
       deckMaterial.roughness = THREE.MathUtils.lerp(0.86, 0.4, wet);
       concreteMaterial.roughness = THREE.MathUtils.lerp(0.86, 0.5, wet);
+      for (const material of [asphaltMaterial, concreteMaterial, sidewalkMaterial, deckMaterial, sandMaterial]) {
+        setPhotorealWetness(material, wet);
+      }
+      architectureStats.setWetness?.(wet);
     },
     update(dt, elapsed, activeEvidenceIndex = -1, viewerPosition = null) {
       beachDistrict.update(elapsed);
