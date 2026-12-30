@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fetchWithRetry } from "./lib/fetch-retry.mjs";
 import { MIAMI_MAP_ORIGIN, MIAMI_QUERY_EXTENT, MIAMI_WEB_MERCATOR_ENVELOPE } from "./lib/miami-extent.mjs";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
@@ -24,9 +25,13 @@ async function fetchPage(offset) {
     resultRecordCount: String(pageSize),
     f: "geojson"
   });
-  const response = await fetch(endpoint + "?" + params.toString(), {
-    headers: { "user-agent": "MIAMI-After-Hours-StreetBuilder/1.0" },
-    signal: AbortSignal.timeout(45000)
+  const response = await fetchWithRetry(endpoint + "?" + params.toString(), {
+    headers: { "user-agent": "MIAMI-After-Hours-StreetBuilder/1.0" }
+  }, {
+    attempts: 5,
+    timeoutMs: 45000,
+    baseDelayMs: 1500,
+    label: "Miami-Dade street centerline page " + offset
   });
   if (!response.ok) throw new Error("Miami-Dade street network HTTP " + response.status);
   const data = await response.json();
