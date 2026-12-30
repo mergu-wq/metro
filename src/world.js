@@ -2026,6 +2026,7 @@ const ATLANTIC_WATER_FRAGMENT_SHADER = `
   varying vec3 vWorldPosition;
   varying vec3 vWorldNormal;
   varying vec2 vWaveUv;
+  varying vec4 vReflectionCoord;
   void main() {
     vec3 normal = normalize(vWorldNormal);
     vec3 viewDirection = normalize(cameraPosition - vWorldPosition);
@@ -2097,7 +2098,7 @@ function addBeachDistrict(scene, deckMaterial, sandMaterial) {
     color: 0x405c65
   });
   waterReflector.rotation.x = -Math.PI / 2;
-  waterReflector.position.set(370, -0.56, 0);
+  waterReflector.position.set(370, -0.72, 0);
   // Render the capture first as a depth-write-free underlay; the displaced ocean surface covers it.
   waterReflector.material.transparent = false;
   waterReflector.material.depthWrite = false;
