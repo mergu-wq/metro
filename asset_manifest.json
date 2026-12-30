@@ -158,7 +158,8 @@
     "Every LOD2 facade receives a deterministic source-ID / parcel / year / height design signature; window proportions, bay spacing, pilasters, eyebrow depth, balcony rhythm, podium relief and stepped cornice tiers vary by property rather than using one repeated hotel facade.",
     "Facade medium and fine detail is batched into 300m spatial chunks and distance-gated at 315m and 172m from the player camera; this is geometry detail LOD, not asynchronous world streaming.",
     "Mapped courtyard greens are merged into a shared mesh and sea-grape shrubs are instanced to constrain draw calls as the GIS area expands.",
-    "The beach-side park, boardwalk, sand corridor and water surface now extend roughly 650m north-south; road fallback and ground collision extents are enlarged to support the neighboring block footprint."
+    "The beach-side park, boardwalk, sand corridor and water surface now extend roughly 650m north-south; road fallback and ground collision extents are enlarged to support the neighboring block footprint.",
+    "Public Miami-Dade street GIS and OpenStreetMap Overpass downloads use bounded exponential retries for transient network failures and retryable HTTP statuses; permanent HTTP errors remain visible and street validation still blocks incomplete centerline data."
   ],
   "geographicData": [
     {
@@ -264,7 +265,7 @@
       "attribution": "© OpenStreetMap contributors"
     }
   ],
-  "version": "0.9.0",
+  "version": "0.9.1",
   "geographicQueryExtent": {
     "projectedWidthMeters": 900,
     "projectedHeightMeters": 700,
