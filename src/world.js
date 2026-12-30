@@ -603,6 +603,15 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
           detailContext.balconyPositions, detailContext.balconyUvs,
           window.balconyDepth || design?.balconyDepth || 0.76);
       }
+      // Tempered glass infill sits inside the existing rail frame and keeps the original balcony geometry.
+      const glassPanel = [
+        new THREE.Vector2(left + 0.075, floor + 0.32),
+        new THREE.Vector2(right - 0.075, floor + 0.32),
+        new THREE.Vector2(right - 0.075, floor + 0.88),
+        new THREE.Vector2(left + 0.075, floor + 0.88)
+      ];
+      pushLod2DetailQuad(glassPanel, planeOrigin, basisU, basisV, normal,
+        detailContext.balconyGlassPositions, detailContext.balconyGlassUvs, 0.32);
     }
 
     // A recessed transom / paired-door treatment differentiates Ocean Drive hotel and retail ground floors.
@@ -902,6 +911,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
       trimPositions: [], trimUvs: [],
       awningPositions: [], awningUvs: [],
       balconyPositions: [], balconyUvs: [],
+      balconyGlassPositions: [], balconyGlassUvs: [],
       architecturalPositions: [], architecturalUvs: [],
       specialGroup: new THREE.Group(),
       signFace: null
@@ -936,6 +946,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
         litWindowPositions: [], litWindowUvs: [], litWindowColors: [],
         trimPositions: [], trimUvs: [],
         awningPositions: [], awningUvs: [], balconyPositions: [], balconyUvs: [],
+        balconyGlassPositions: [], balconyGlassUvs: [],
         architecturalPositions: [], architecturalUvs: [],
         specialGroup: new THREE.Group()
       });
@@ -947,7 +958,7 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     for (const key of [
       "windowPositions", "windowUvs", "litWindowPositions", "litWindowUvs", "litWindowColors", "trimPositions", "trimUvs",
       "awningPositions", "awningUvs", "balconyPositions", "balconyUvs",
-      "architecturalPositions", "architecturalUvs"
+      "balconyGlassPositions", "balconyGlassUvs", "architecturalPositions", "architecturalUvs"
     ]) appendNumeric(chunk[key], detailContext[key]);
 
     const facadeName = tags.name || historicFeature?.properties?.Name || "";
@@ -1005,6 +1016,12 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
     clearcoat: 0.12, clearcoatRoughness: 0.68, side: THREE.DoubleSide
   });
   enhancePhotorealMaterial(detailMaterial, { kind: "facade", environmentIntensity: 0.78 });
+  const balconyGlassMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0x88adb5, metalness: 0.015, roughness: 0.13, ior: 1.48,
+    clearcoat: 1.0, clearcoatRoughness: 0.075, envMapIntensity: 1.62,
+    transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide
+  });
+  enhancePhotorealMaterial(balconyGlassMaterial, { kind: "glass", environmentIntensity: 1.62 });
   for (const [key, chunk] of detailChunks) {
     chunk.centerX /= Math.max(1, chunk.buildingCount);
     chunk.centerZ /= Math.max(1, chunk.buildingCount);
@@ -1029,6 +1046,8 @@ async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}
       "Chunk-batched concrete sunshade eyebrows and entrance surrounds", awningMaterial);
     addBatchedArchitectureMesh(fine, chunk.balconyPositions, chunk.balconyUvs,
       "Chunk-batched dark anodized balcony rails and metalwork", balconyMaterial);
+    addBatchedArchitectureMesh(fine, chunk.balconyGlassPositions, chunk.balconyGlassUvs,
+      "Chunk-batched transparent balcony safety glass infill", balconyGlassMaterial);
     addBatchedArchitectureMesh(fine, chunk.architecturalPositions, chunk.architecturalUvs,
       "Chunk-batched limestone piers, podium bands and stepped Deco crowns", detailMaterial);
     if (chunk.litWindowPositions.length) {
