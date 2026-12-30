@@ -247,7 +247,7 @@ export function enhancePhotorealMaterial(material, {
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
-      "#include <color_fragment>\\n" + colorCode
+      "#include <color_fragment>\n" + colorCode
     );
     const wetRoughness = kind === "pavement" ? "0.22" : kind === "facade" ? "0.055" : kind === "metal" ? "0.035" : "0.018";
     shader.fragmentShader = shader.fragmentShader.replace(
