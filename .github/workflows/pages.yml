@@ -57,6 +57,13 @@ jobs:
           cp -R src assets _site/
           touch _site/.nojekyll
 
+      - name: Install Chromium WebGL smoke-test browser
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+      - name: Run real-browser WebGL acceptance test
+        run: node scripts/browser-smoke.mjs
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 

@@ -161,7 +161,11 @@
     "The beach-side park, boardwalk, sand corridor and water surface now extend roughly 650m north-south; road fallback and ground collision extents are enlarged to support the neighboring block footprint.",
     "Public Miami-Dade street GIS and OpenStreetMap Overpass downloads use bounded exponential retries for transient network failures and retryable HTTP statuses; permanent HTTP errors remain visible and street validation still blocks incomplete centerline data.",
     "Miami-Dade county-wide EdgeOfPavement layer 104 is queried after the newer Rickenbacker 2022 candidate returns no South Beach features; its 2013 orthophoto planimetry is matched to street centrelines.",
-    "The active county pavement-edge source traces planimetric road boundaries updated from 2013 orthophotography inside the UDB (2012 outside it); it does not provide surveyed curb heights or sidewalk polygons."
+    "The active county pavement-edge source traces planimetric road boundaries updated from 2013 orthophotography inside the UDB (2012 outside it); it does not provide surveyed curb heights or sidewalk polygons.",
+    "The Atlantic water is a GPU ShaderMaterial with four animated wave scales, analytic surface normals, Fresnel sky response, sun specular, depth tint and animated shore foam; wave animation no longer recomputes every water vertex normal on the CPU.",
+    "The cinematic post-process adds a restrained teal/warm grade, vignette, fine film grain and camera-projected sun flare, with day/night/rain profiles and a CINEMA ON/OFF HUD switch.",
+    "Rain now activates a real planar street reflection and physical clearcoat response on asphalt / paved surfaces; the planar reflector remains disabled in dry weather.",
+    "3D model and ambientCG archive downloads use a 45-second per-attempt timeout with four bounded exponential-backoff attempts, preventing an unresponsive asset host from stalling the Pages build indefinitely."
   ],
   "geographicData": [
     {
@@ -281,7 +285,7 @@
       "note": "The county describes 2013 orthophoto updates inside the Urban Development Boundary and 2012 orthophoto updates outside it; this is planimetric geometry, not curb-height lidar."
     }
   ],
-  "version": "0.10.0",
+  "version": "0.11.0",
   "geographicQueryExtent": {
     "projectedWidthMeters": 900,
     "projectedHeightMeters": 700,
