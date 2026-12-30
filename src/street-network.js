@@ -31,17 +31,20 @@ export function offsetStreetPath(sourcePoints, distance) {
     const next = points[Math.min(points.length - 1, index + 1)];
     const previousNormal = segmentNormal(previous, point);
     const nextNormal = segmentNormal(point, next);
-    let mx = previousNormal.x + nextNormal.x;
-    let mz = previousNormal.z + nextNormal.z;
+    const isStart = index === 0;
+    const isEnd = index === points.length - 1;
+    const referenceNormal = isStart ? nextNormal : isEnd ? previousNormal : nextNormal;
+    let mx = isStart ? nextNormal.x : isEnd ? previousNormal.x : previousNormal.x + nextNormal.x;
+    let mz = isStart ? nextNormal.z : isEnd ? previousNormal.z : previousNormal.z + nextNormal.z;
     const miterLength = Math.hypot(mx, mz);
     if (miterLength < 1e-6) {
-      mx = nextNormal.x;
-      mz = nextNormal.z;
+      mx = referenceNormal.x;
+      mz = referenceNormal.z;
     } else {
       mx /= miterLength;
       mz /= miterLength;
     }
-    const denominator = Math.max(0.42, Math.abs(mx * nextNormal.x + mz * nextNormal.z));
+    const denominator = Math.max(0.42, Math.abs(mx * referenceNormal.x + mz * referenceNormal.z));
     const offset = Math.min(Math.abs(distance) / denominator, Math.abs(distance) * 2.1) * Math.sign(distance);
     return { x: point.x + mx * offset, z: point.z + mz * offset };
   });
@@ -72,17 +75,20 @@ export function buildStreetRibbon(sourcePoints, halfWidth, y = 0) {
     const next = points[Math.min(points.length - 1, index + 1)];
     const previousNormal = segmentNormal(previous, point);
     const nextNormal = segmentNormal(point, next);
-    let mx = previousNormal.x + nextNormal.x;
-    let mz = previousNormal.z + nextNormal.z;
+    const isStart = index === 0;
+    const isEnd = index === points.length - 1;
+    const referenceNormal = isStart ? nextNormal : isEnd ? previousNormal : nextNormal;
+    let mx = isStart ? nextNormal.x : isEnd ? previousNormal.x : previousNormal.x + nextNormal.x;
+    let mz = isStart ? nextNormal.z : isEnd ? previousNormal.z : previousNormal.z + nextNormal.z;
     const miterLength = Math.hypot(mx, mz);
     if (miterLength < 1e-6) {
-      mx = nextNormal.x;
-      mz = nextNormal.z;
+      mx = referenceNormal.x;
+      mz = referenceNormal.z;
     } else {
       mx /= miterLength;
       mz /= miterLength;
     }
-    const denominator = Math.max(0.42, Math.abs(mx * nextNormal.x + mz * nextNormal.z));
+    const denominator = Math.max(0.42, Math.abs(mx * referenceNormal.x + mz * referenceNormal.z));
     const miter = Math.min(halfWidth / denominator, halfWidth * 2.1);
     const leftX = point.x + mx * miter;
     const leftZ = point.z + mz * miter;
