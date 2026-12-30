@@ -20,14 +20,14 @@ const CINEMATIC_GRADE_SHADER = {
     uSunVisible: { value: 0 },
     uAspect: { value: 1 }
   },
-  vertexShader: \`
+  vertexShader: `
     varying vec2 vUv;
     void main() {
       vUv = uv;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }
-  \`,
-  fragmentShader: \`
+  `,
+  fragmentShader: `
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform float uGrade;
@@ -71,7 +71,7 @@ const CINEMATIC_GRADE_SHADER = {
         uSunVisible * uDay * uGrade;
       gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
     }
-  \`
+  `
 };
 
 export function createRenderPipeline(renderer, scene, camera) {
