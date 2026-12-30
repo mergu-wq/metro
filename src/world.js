@@ -46,7 +46,7 @@ function makeLamp(scene, x, z, lamps) {
   const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16),
     new THREE.MeshBasicMaterial({ color: 0xffd8a0, side: THREE.DoubleSide }));
   emitter.rotation.x = -Math.PI / 2; emitter.position.set(x + 1.05, 6.07, z); scene.add(emitter);
-  const light = new THREE.PointLight(0xffc98d, 7, 13, 2);
+  const light = new THREE.PointLight(0xffc98d, 1.65, 10, 2);
   light.position.set(x + 1.05, 5.95, z); scene.add(light); lamps.push(light);
 }
 function addNeon(scene, x, y, z, label) {
@@ -65,7 +65,7 @@ function addNeon(scene, x, y, z, label) {
     new THREE.MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false }));
   sign.position.z = 0.095; group.add(sign);
   group.position.set(x, y, z); scene.add(group);
-  const glow = new THREE.PointLight(0xff4f93, 8, 11, 2);
+  const glow = new THREE.PointLight(0xff4f93, 2.2, 8, 2);
   glow.position.set(x, y, z + 1); scene.add(glow);
 }
 function normalizeModel(root, targetHeight) {
@@ -304,7 +304,7 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal, p
   const floorHeight = height / floors;
   if (floorHeight < 2.25) return;
   const windowHeight = Math.min(1.38, floorHeight * 0.58);
-  const windowWidth = 1.15;
+  const windowWidth = 1.3;
 
   for (let floor = 0; floor < floors; floor++) {
     const bottom = minV + floor * floorHeight + (floorHeight - windowHeight) * 0.5;
@@ -877,7 +877,7 @@ function pointAlongStreet(points, distance) {
   return null;
 }
 
-function addStaticStreetLamp(scene, x, z, yaw = 0) {
+function addStaticStreetLamp(scene, x, z, yaw = 0, lamps = []) {
   const group = new THREE.Group();
   const metal = new THREE.MeshStandardMaterial({ color: 0x263235, metalness: 0.68, roughness: 0.42 });
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 5.4, 8), metal);
@@ -887,9 +887,13 @@ function addStaticStreetLamp(scene, x, z, yaw = 0) {
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.24), metal);
   head.position.set(0.78, 5.14, 0); group.add(head);
   const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.13),
-    new THREE.MeshBasicMaterial({ color: 0xffd9a5, toneMapped: false }));
+    new THREE.MeshBasicMaterial({ color: 0xffd2a0 }));
   emitter.rotation.x = -Math.PI / 2; emitter.position.set(0.78, 5.07, 0); group.add(emitter);
   group.position.set(x, 0, z); group.rotation.y = yaw; scene.add(group);
+  const light = new THREE.PointLight(0xffc98d, 1.05, 9.5, 2);
+  light.position.set(x + Math.cos(yaw) * 0.78, 4.95, z - Math.sin(yaw) * 0.78);
+  scene.add(light); lamps.push(light);
+  return light;
 }
 
 function addStreetNameSign(scene, x, z, name, yaw = 0) {
@@ -912,7 +916,53 @@ function addStreetNameSign(scene, x, z, name, yaw = 0) {
   group.position.set(x, 0, z); scene.add(group);
 }
 
-async function addMiamiStreetNetwork(scene, asphaltMaterial, concreteMaterial, onStatus) {
+function addOceanDriveCafeTerraces(scene, placements) {
+  const table = new THREE.MeshStandardMaterial({ color: 0x26383a, metalness: 0.48, roughness: 0.38 });
+  const chair = new THREE.MeshStandardMaterial({ color: 0xd6d0c1, roughness: 0.72 });
+  const frame = new THREE.MeshStandardMaterial({ color: 0x354448, metalness: 0.58, roughness: 0.42 });
+  const planter = new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.88 });
+  const foliage = new THREE.MeshStandardMaterial({ color: 0x426b4a, roughness: 0.95 });
+  const parasolColors = [0xe9dfc9, 0x397d7b, 0xc86e5d, 0xd5c3a1];
+
+  for (const placement of placements.slice(0, 8)) {
+    const terrace = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.42, 8), frame);
+    pole.position.set(0, 1.21, 0.05); terrace.add(pole);
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.34, 12, 1),
+      new THREE.MeshStandardMaterial({
+        color: parasolColors[placement.variation % parasolColors.length],
+        roughness: 0.82, side: THREE.DoubleSide
+      }));
+    canopy.position.set(0, 2.38, 0.05); canopy.castShadow = true; terrace.add(canopy);
+
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.075, 20), table);
+    top.position.set(0, 0.77, -0.25); top.castShadow = true; terrace.add(top);
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.12, 0.69, 10), frame);
+    pedestal.position.set(0, 0.38, -0.25); terrace.add(pedestal);
+    for (const side of [-1, 1]) {
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.085, 0.58), chair);
+      seat.position.set(side * 0.88, 0.43, -0.25); seat.castShadow = true; terrace.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.075), chair);
+      back.position.set(side * 0.88, 0.72, 0.02); back.castShadow = true; terrace.add(back);
+      for (const legX of [-0.21, 0.21]) for (const legZ of [-0.2, 0.2]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.42, 6), frame);
+        leg.position.set(side * 0.88 + legX, 0.22, -0.25 + legZ);
+        terrace.add(leg);
+      }
+    }
+    const planterBox = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.42, 0.56), planter);
+    planterBox.position.set(1.85, 0.21, -0.08); planterBox.castShadow = true; terrace.add(planterBox);
+    const shrub = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 7), foliage);
+    shrub.scale.set(1.45, 0.82, 0.82); shrub.position.set(1.85, 0.55, -0.08);
+    shrub.castShadow = true; terrace.add(shrub);
+    terrace.position.set(placement.x, 0, placement.z);
+    terrace.rotation.y = placement.yaw;
+    terrace.name = "Ocean Drive cafe terrace / umbrella seating";
+    scene.add(terrace);
+  }
+}
+
+async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, onStatus) {
   const url = new URL("../assets/geo/south-beach-streets.geojson", import.meta.url);
   const response = await fetch(url, { cache: "force-cache" });
   if (!response.ok) throw new Error("Miami-Dade county street centerlines unavailable (" + response.status + ")");
@@ -921,6 +971,7 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, concreteMaterial, o
     throw new Error("Miami-Dade street data is not a GeoJSON FeatureCollection");
   }
   const roadGeometries = [], sidewalkGeometries = [];
+  const lamps = [], cafePlacements = [], parkingPlacements = [];
   const lineMaterial = new THREE.MeshStandardMaterial({
     color: 0xd8d5c7, roughness: 0.88, metalness: 0.01
   });
@@ -965,9 +1016,31 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, concreteMaterial, o
   const roadMesh = new THREE.Mesh(roads, asphaltMaterial);
   roadMesh.name = "Miami-Dade street centerline network — road surfaces";
   roadMesh.receiveShadow = true; scene.add(roadMesh);
-  const sidewalkMesh = new THREE.Mesh(sidewalks, concreteMaterial);
+  const sidewalkMesh = new THREE.Mesh(sidewalks, sidewalkMaterial);
   sidewalkMesh.name = "Offset pedestrian sidewalks from county streets";
   sidewalkMesh.receiveShadow = true; scene.add(sidewalkMesh);
+
+  // Ocean Drive's restrained double-yellow centreline follows the county street geometry.
+  const yellowLineGeometries = [];
+  const yellowLineMaterial = new THREE.MeshStandardMaterial({
+    color: 0xc7a252, roughness: 0.86, metalness: 0.01
+  });
+  for (const path of paths) {
+    if (!/OCEAN DRIVE/.test(path.name) || path.length < 38) continue;
+    for (const offset of [-0.16, 0.16]) {
+      const line = makeRibbonGeometry(buildStreetRibbon(
+        offsetStreetPath(path.points, offset), 0.055, 0.034
+      ));
+      if (line) yellowLineGeometries.push(line);
+    }
+  }
+  if (yellowLineGeometries.length) {
+    const mergedLines = mergeGeometries(yellowLineGeometries, false);
+    yellowLineGeometries.forEach((geometry) => geometry.dispose());
+    const laneLines = new THREE.Mesh(mergedLines, yellowLineMaterial);
+    laneLines.name = "Ocean Drive double-yellow road centreline";
+    laneLines.receiveShadow = true; scene.add(laneLines);
+  }
 
   const crossingData = { positions: [], indices: [] };
   const usedCrossings = [];
@@ -1018,8 +1091,8 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, concreteMaterial, o
       const offset = path.halfWidth + 2.2;
       const x = sample.x + normal.x * offset * side;
       const z = sample.z + normal.z * offset * side;
-      if (isMajor && lampCount < 18) {
-        addStaticStreetLamp(scene, x, z, Math.atan2(-sample.tangent.z, sample.tangent.x));
+      if (isMajor && lampCount < 12) {
+        addStaticStreetLamp(scene, x, z, Math.atan2(-sample.tangent.z, sample.tangent.x), lamps);
         lampCount++;
       }
       if (isMajor && signCount < 8 && index === 0) {
@@ -1030,11 +1103,41 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, concreteMaterial, o
         treePlacements.push({ x, z, yaw: Math.atan2(normal.x, normal.z), scale: 0.72 + (index % 3) * 0.08 });
       }
     }
+    if (/OCEAN DRIVE/.test(path.name) && path.length > 74) {
+      const tangentYaw = Math.atan2(-path.points[path.points.length - 1].z + path.points[0].z,
+        path.points[path.points.length - 1].x - path.points[0].x);
+      for (let distance = 30, terraceIndex = 0;
+        distance < path.length - 20 && cafePlacements.length < 8;
+        distance += 58, terraceIndex++) {
+        const sample = pointAlongStreet(path.points, distance);
+        if (!sample) continue;
+        const sampleNormal = { x: -sample.tangent.z, z: sample.tangent.x };
+        const buildingSide = sampleNormal.x > 0 ? -1 : 1;
+        const sidewalkOffset = path.halfWidth + 2.05;
+        const px = sample.x + sampleNormal.x * sidewalkOffset * buildingSide;
+        const pz = sample.z + sampleNormal.z * sidewalkOffset * buildingSide;
+        cafePlacements.push({
+          x: px, z: pz, yaw: Math.atan2(-sample.tangent.z, sample.tangent.x),
+          variation: terraceIndex % 4
+        });
+        if (parkingPlacements.length < 5 && terraceIndex % 2 === 0) {
+          const curbSide = -buildingSide;
+          const parkingOffset = Math.max(3.8, path.halfWidth - 1.65);
+          parkingPlacements.push({
+            x: sample.x + sampleNormal.x * parkingOffset * curbSide,
+            z: sample.z + sampleNormal.z * parkingOffset * curbSide,
+            yaw: Math.atan2(-sample.tangent.z, sample.tangent.x)
+          });
+        }
+      }
+      void tangentYaw;
+    }
   }
+  addOceanDriveCafeTerraces(scene, cafePlacements);
   console.info("[Miami streets] " + paths.length + " centerline segments, " +
-    intersections + " junction crossings, " + lampCount + " lamps and " +
-    treePlacements.length + " tree placements.");
-  return { count: paths.length, intersections, treePlacements };
+    intersections + " junction crossings, " + lampCount + " lamps, " +
+    cafePlacements.length + " cafe terraces and " + treePlacements.length + " tree placements.");
+  return { count: paths.length, intersections, treePlacements, lamps, cafePlacements, parkingPlacements };
 }
 
 function addBeachTower(scene, x, z, number) {
@@ -1078,6 +1181,46 @@ function addBeachTower(scene, x, z, number) {
   tower.position.set(x, 0, z); scene.add(tower);
 }
 
+function addLummusPark(scene) {
+  const lawnMaterial = new THREE.MeshStandardMaterial({ color: 0x56734a, roughness: 0.98 });
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(19, 390), lawnMaterial);
+  lawn.rotation.x = -Math.PI / 2; lawn.position.set(18.5, 0.008, 0);
+  lawn.receiveShadow = true; lawn.name = "Lummus Park coastal lawn"; scene.add(lawn);
+
+  const bladeA = new THREE.PlaneGeometry(0.14, 0.42);
+  bladeA.translate(0, 0.21, 0);
+  const bladeB = bladeA.clone(); bladeB.rotateY(Math.PI / 2);
+  const blades = mergeGeometries([bladeA, bladeB], false);
+  const grass = new THREE.InstancedMesh(blades,
+    new THREE.MeshStandardMaterial({ color: 0x78945e, roughness: 1, side: THREE.DoubleSide }), 620);
+  grass.name = "Instanced Lummus Park grass tufts";
+  const dummy = new THREE.Object3D();
+  let seed = 214748;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let index = 0; index < grass.count; index++) {
+    dummy.position.set(9.5 + random() * 18, 0.02, -190 + random() * 380);
+    dummy.rotation.y = random() * Math.PI;
+    const scale = 0.42 + random() * 0.68;
+    dummy.scale.set(scale, scale, scale);
+    dummy.updateMatrix(); grass.setMatrixAt(index, dummy.matrix);
+  }
+  grass.instanceMatrix.needsUpdate = true; grass.castShadow = false; grass.receiveShadow = true;
+  scene.add(grass);
+
+  const shrubGeometry = new THREE.SphereGeometry(0.62, 8, 6);
+  const shrubs = new THREE.InstancedMesh(shrubGeometry,
+    new THREE.MeshStandardMaterial({ color: 0x3f6546, roughness: 0.96 }), 54);
+  for (let index = 0; index < shrubs.count; index++) {
+    const z = -184 + index * 6.9;
+    dummy.position.set(10.8 + random() * 1.4, 0.42, z);
+    dummy.scale.set(1.1 + random() * 0.6, 0.72 + random() * 0.35, 0.72 + random() * 0.3);
+    dummy.rotation.y = random() * Math.PI;
+    dummy.updateMatrix(); shrubs.setMatrixAt(index, dummy.matrix);
+  }
+  shrubs.instanceMatrix.needsUpdate = true; shrubs.castShadow = true; shrubs.receiveShadow = true;
+  shrubs.name = "Sea grape planting along the park edge"; scene.add(shrubs);
+}
+
 function addBeachFurniture(scene) {
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0xe7ddc8, roughness: 0.8 });
   const chairMaterial = new THREE.MeshStandardMaterial({ color: 0xd8dfd8, roughness: 0.74 });
@@ -1106,12 +1249,12 @@ function addBeachFurniture(scene) {
   addBeachTower(scene, 79, 105, 4);
 }
 
-function addBeachDistrict(scene, concreteMaterial) {
-  const boardwalk = new THREE.Mesh(new THREE.PlaneGeometry(7, 390), concreteMaterial);
+function addBeachDistrict(scene, deckMaterial, sandMaterial) {
+  addLummusPark(scene);
+  const boardwalk = new THREE.Mesh(new THREE.PlaneGeometry(7, 390), deckMaterial);
   boardwalk.rotation.x = -Math.PI / 2;
   boardwalk.position.set(31, 0.026, 0); boardwalk.receiveShadow = true; scene.add(boardwalk);
-  const sand = new THREE.Mesh(new THREE.PlaneGeometry(74, 390),
-    new THREE.MeshStandardMaterial({ color: 0xc6b58f, roughness: 0.98 }));
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(74, 390), sandMaterial);
   sand.rotation.x = -Math.PI / 2;
   sand.position.set(66, -0.105, 0); sand.receiveShadow = true; scene.add(sand);
 
@@ -1132,9 +1275,9 @@ function addBeachDistrict(scene, concreteMaterial) {
   const waterPositions = waterGeometry.attributes.position.array.slice();
   let lastWaveUpdate = -1;
   const water = new THREE.Mesh(waterGeometry, new THREE.MeshPhysicalMaterial({
-    color: 0x164455, roughness: 0.2, metalness: 0.035,
-    clearcoat: 0.95, clearcoatRoughness: 0.12,
-    transparent: true, opacity: 0.94
+    color: 0x164455, roughness: 0.26, metalness: 0.025,
+    clearcoat: 0.82, clearcoatRoughness: 0.18,
+    transparent: false
   }));
   water.rotation.x = -Math.PI / 2;
   water.position.set(370, -0.15, 0);
@@ -1162,6 +1305,9 @@ export async function createWorld(scene, physics, onStatus) {
   onStatus("South Beach street grid and PBR surfaces…");
   const asphalt = loadPbr("asphalt", 14, 9);
   const concrete = loadPbr("concrete", 8, 7);
+  const pavers = loadPbr("pavers", 8, 7);
+  const deck = loadPbr("deck", 4, 92);
+  const sandMaps = loadPbr("sand", 38, 190);
   const asphaltMaterial = new THREE.MeshStandardMaterial({
     map: asphalt.color, normalMap: asphalt.normal, roughnessMap: asphalt.roughness,
     aoMap: asphalt.ao, roughness: 0.72, metalness: 0.03, color: 0x92999a
@@ -1169,6 +1315,18 @@ export async function createWorld(scene, physics, onStatus) {
   const concreteMaterial = new THREE.MeshStandardMaterial({
     map: concrete.color, normalMap: concrete.normal, roughnessMap: concrete.roughness,
     aoMap: concrete.ao, roughness: 0.86, metalness: 0.0, color: 0xb1ada3
+  });
+  const sidewalkMaterial = new THREE.MeshStandardMaterial({
+    map: pavers.color, normalMap: pavers.normal, roughnessMap: pavers.roughness,
+    roughness: 0.9, metalness: 0.01, color: 0xe0ddd4
+  });
+  const deckMaterial = new THREE.MeshStandardMaterial({
+    map: deck.color, normalMap: deck.normal, roughnessMap: deck.roughness,
+    roughness: 0.86, metalness: 0.01, color: 0xe1d1b4
+  });
+  const sandMaterial = new THREE.MeshStandardMaterial({
+    map: sandMaps.color, normalMap: sandMaps.normal, roughnessMap: sandMaps.roughness,
+    roughness: 0.98, metalness: 0.0, color: 0xe5d4ad
   });
   const fallbackStreetGroup = new THREE.Group();
   fallbackStreetGroup.name = "Hand-authored street fallback — hidden when county centerlines load";
@@ -1180,7 +1338,7 @@ export async function createWorld(scene, physics, onStatus) {
   fallbackStreetGroup.add(road);
   const sidewalkGeometry = new THREE.PlaneGeometry(480, 8);
   sidewalkGeometry.setAttribute("uv2", sidewalkGeometry.attributes.uv.clone());
-  const sidewalkNorth = new THREE.Mesh(sidewalkGeometry, concreteMaterial);
+  const sidewalkNorth = new THREE.Mesh(sidewalkGeometry, sidewalkMaterial);
   sidewalkNorth.rotation.x = -Math.PI / 2; sidewalkNorth.position.set(0, 0.02, -13.5);
   sidewalkNorth.receiveShadow = true; fallbackStreetGroup.add(sidewalkNorth);
   const sidewalkSouth = sidewalkNorth.clone(); sidewalkSouth.position.z = 13.5;
@@ -1210,7 +1368,7 @@ export async function createWorld(scene, physics, onStatus) {
   let streetNetwork = null;
   try {
     onStatus("Loading Miami-Dade street centerlines and building walkable sidewalks…");
-    streetNetwork = await addMiamiStreetNetwork(scene, asphaltMaterial, concreteMaterial, onStatus);
+    streetNetwork = await addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, onStatus);
     fallbackStreetGroup.visible = false;
   } catch (error) {
     console.warn("[Miami-Dade streets]", error);
@@ -1278,11 +1436,11 @@ export async function createWorld(scene, physics, onStatus) {
   let palmInstances = [];
   try { palmInstances = await addInstancedPalms(scene, palmPositions); }
   catch (error) { console.warn("[palm asset]", error); }
-  const lamps = [];
+  const lamps = [...(streetNetwork?.lamps || [])];
   addStreetFurniture(scene, lamps);
 
-  onStatus("Building the expanded Miami Beach promenade, lifeguard towers and Atlantic shore…");
-  const beachDistrict = addBeachDistrict(scene, concreteMaterial);
+  onStatus("Building Lummus Park, timber boardwalk, photogrammetry sand and Atlantic shore…");
+  const beachDistrict = addBeachDistrict(scene, deckMaterial, sandMaterial);
 
   onStatus("Vehicle and evidence objects…");
   let vehicle = null, vehicleMesh = null;
@@ -1294,6 +1452,13 @@ export async function createWorld(scene, physics, onStatus) {
     vehicleMesh.traverse((child) => { if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; } });
     scene.add(vehicleMesh);
     vehicle = { ...createVehicleBody(physics, -8, 5.4), mesh: vehicleMesh, yaw: Math.PI, speed: 0, length: 4.3 };
+    for (const [index, placement] of (streetNetwork?.parkingPlacements || []).slice(0, 4).entries()) {
+      const parked = vehicleMesh.clone(true);
+      parked.position.set(placement.x, 0, placement.z);
+      parked.rotation.y = placement.yaw + (index % 2 ? Math.PI : 0);
+      parked.name = "Parked South Beach curbside vehicle";
+      scene.add(parked);
+    }
   } catch (error) { console.warn("[vehicle asset]", error); }
 
   const traffic = [];
@@ -1315,7 +1480,15 @@ export async function createWorld(scene, physics, onStatus) {
     playerSpawn: { x: -14, z: 7.5 }, vehicle, traffic, interactables, lamps, buildingsLoaded, buildingSource,
     streetCount: streetNetwork?.count || 0,
     streetIntersections: streetNetwork?.intersections || 0,
+    cafeTerraces: streetNetwork?.cafePlacements?.length || 0,
+    parkedCars: Math.min(4, streetNetwork?.parkingPlacements?.length || 0),
     palmsLoaded: palmInstances.length > 0,
+    setWetness(enabled) {
+      asphaltMaterial.roughness = enabled ? 0.3 : 0.72;
+      sidewalkMaterial.roughness = enabled ? 0.55 : 0.9;
+      deckMaterial.roughness = enabled ? 0.46 : 0.86;
+      concreteMaterial.roughness = enabled ? 0.56 : 0.86;
+    },
     update(dt, elapsed, activeEvidenceIndex = -1) {
       beachDistrict.update(elapsed);
       for (const car of traffic) {
