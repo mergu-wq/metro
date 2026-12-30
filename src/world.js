@@ -1104,8 +1104,6 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
       }
     }
     if (/OCEAN DRIVE/.test(path.name) && path.length > 74) {
-      const tangentYaw = Math.atan2(-path.points[path.points.length - 1].z + path.points[0].z,
-        path.points[path.points.length - 1].x - path.points[0].x);
       for (let distance = 30, terraceIndex = 0;
         distance < path.length - 20 && cafePlacements.length < 8;
         distance += 58, terraceIndex++) {
@@ -1130,7 +1128,6 @@ async function addMiamiStreetNetwork(scene, asphaltMaterial, sidewalkMaterial, o
           });
         }
       }
-      void tangentYaw;
     }
   }
   addOceanDriveCafeTerraces(scene, cafePlacements);
@@ -1212,7 +1209,7 @@ function addLummusPark(scene) {
     new THREE.MeshStandardMaterial({ color: 0x3f6546, roughness: 0.96 }), 54);
   for (let index = 0; index < shrubs.count; index++) {
     const z = -184 + index * 6.9;
-    dummy.position.set(10.8 + random() * 1.4, 0.42, z);
+    dummy.position.set(25.2 + random() * 1.0, 0.42, z);
     dummy.scale.set(1.1 + random() * 0.6, 0.72 + random() * 0.35, 0.72 + random() * 0.3);
     dummy.rotation.y = random() * Math.PI;
     dummy.updateMatrix(); shrubs.setMatrixAt(index, dummy.matrix);
