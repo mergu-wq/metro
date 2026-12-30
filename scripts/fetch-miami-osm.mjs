@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fetchWithRetry } from "./lib/fetch-retry.mjs";
 import { MIAMI_QUERY_EXTENT, MIAMI_GEOGRAPHIC_BOUNDS } from "./lib/miami-extent.mjs";
 
 const outputDir = path.join(process.cwd(), "assets", "geo");
@@ -59,14 +60,18 @@ let features = [];
 let lastError = null;
 for (const endpoint of endpoints) {
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetchWithRetry(endpoint, {
       method: "POST",
       headers: {
         "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
         "user-agent": "MIAMI-After-Hours-UrbanContext/1.0"
       },
-      body: "data=" + encodeURIComponent(query),
-      signal: AbortSignal.timeout(65000)
+      body: "data=" + encodeURIComponent(query)
+    }, {
+      attempts: 2,
+      timeoutMs: 65000,
+      baseDelayMs: 1800,
+      label: "OpenStreetMap Overpass " + endpoint
     });
     if (!response.ok) throw new Error("HTTP " + response.status);
     const data = await response.json();
