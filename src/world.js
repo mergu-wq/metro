@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { addGround, addStaticBuildingBox, createVehicleBody } from "./physics.js";
 
 const loader = new GLTFLoader();
@@ -43,7 +44,7 @@ function makeLamp(scene, x, z, lamps) {
   const emitter = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16),
     new THREE.MeshBasicMaterial({ color: 0xffd8a0, side: THREE.DoubleSide }));
   emitter.rotation.x = -Math.PI / 2; emitter.position.set(x + 1.05, 6.07, z); scene.add(emitter);
-  const light = new THREE.PointLight(0xffc98d, 24, 19, 2);
+  const light = new THREE.PointLight(0xffc98d, 7, 13, 2);
   light.position.set(x + 1.05, 5.95, z); scene.add(light); lamps.push(light);
 }
 function addNeon(scene, x, y, z, label) {
@@ -132,6 +133,126 @@ function addStreetFurniture(scene, lamps) {
     bollard.position.set(x, 0.41, z); bollard.castShadow = true; scene.add(bollard);
   }
 }
+
+const MIAMI_MAP_ORIGIN = { longitude: -80.13053, latitude: 25.78050 };
+const METERS_PER_DEGREE_LATITUDE = 110540;
+const METERS_PER_DEGREE_LONGITUDE = 111320 * Math.cos(MIAMI_MAP_ORIGIN.latitude * Math.PI / 180);
+
+function ringToPath(ring, PathClass) {
+  if (!Array.isArray(ring) || ring.length < 4) return null;
+  const points = ring.map((coordinate) => {
+    const longitude = Number(coordinate[0]);
+    const latitude = Number(coordinate[1]);
+    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
+    const x = (longitude - MIAMI_MAP_ORIGIN.longitude) * METERS_PER_DEGREE_LONGITUDE;
+    const northing = (latitude - MIAMI_MAP_ORIGIN.latitude) * METERS_PER_DEGREE_LATITUDE;
+    return new THREE.Vector2(x, northing);
+  }).filter(Boolean);
+  if (points.length < 4) return null;
+  const first = points[0], last = points[points.length - 1];
+  if (first.distanceToSquared(last) > 0.0001) points.push(first.clone());
+  const path = new PathClass();
+  path.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) path.lineTo(points[i].x, points[i].y);
+  path.closePath();
+  return { path, points };
+}
+
+function polygonFootprintArea(points) {
+  let twiceArea = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    twiceArea += points[i].x * points[i + 1].y - points[i + 1].x * points[i].y;
+  }
+  return Math.abs(twiceArea) * 0.5;
+}
+
+async function addMiamiBuildingFootprints(scene, physics, onStatus) {
+  const response = await fetch("/assets/geo/south-beach-building-footprints.geojson", { cache: "force-cache" });
+  if (!response.ok) throw new Error("Miami-Dade footprint data unavailable (" + response.status + ")");
+  const collection = await response.json();
+  if (collection.type !== "FeatureCollection" || !Array.isArray(collection.features)) {
+    throw new Error("Miami-Dade footprint GeoJSON is not a FeatureCollection");
+  }
+  onStatus("Extruding surveyed Miami-Dade building footprints…");
+  const geometries = [];
+  const palette = [0xd6c4b1, 0xc2d0c9, 0xd9b7aa, 0xc7c9c4, 0xb6c8cb, 0xe0d2b9];
+  let loaded = 0;
+
+  for (const feature of collection.features) {
+    const geometryData = feature?.geometry;
+    const properties = feature?.properties || {};
+    if (!geometryData) continue;
+    const polygons = geometryData.type === "Polygon"
+      ? [geometryData.coordinates]
+      : geometryData.type === "MultiPolygon" ? geometryData.coordinates : [];
+
+    for (const polygon of polygons) {
+      const exterior = ringToPath(polygon?.[0], THREE.Shape);
+      if (!exterior || polygonFootprintArea(exterior.points) < 18) continue;
+      const shape = exterior.path;
+      for (const holeRing of (polygon || []).slice(1)) {
+        const hole = ringToPath(holeRing, THREE.Path);
+        if (hole) shape.holes.push(hole.path);
+      }
+
+      // Miami-Dade's HEIGHT attribute is commonly supplied in US feet; convert to scene metres.
+      // Keep a conservative fallback for records with missing or zero height.
+      const rawHeightFeet = Number(properties.HEIGHT);
+      const height = THREE.MathUtils.clamp(
+        Number.isFinite(rawHeightFeet) && rawHeightFeet > 0 ? rawHeightFeet * 0.3048 : 22 * 0.3048,
+        4.5, 58
+      );
+      const extrusion = new THREE.ExtrudeGeometry(shape, {
+        depth: height, bevelEnabled: false, curveSegments: 1, steps: 1
+      });
+      extrusion.rotateX(-Math.PI / 2);
+      extrusion.computeVertexNormals();
+      extrusion.computeBoundingBox();
+      const bounds = extrusion.boundingBox;
+      if (!bounds) { extrusion.dispose(); continue; }
+      const width = bounds.max.x - bounds.min.x;
+      const depth = bounds.max.z - bounds.min.z;
+      if (width < 2.5 || depth < 2.5 || width > 120 || depth > 120) {
+        extrusion.dispose();
+        continue;
+      }
+
+      const id = Number(properties.OBJECTID ?? properties.objectid ?? loaded);
+      const color = new THREE.Color(palette[Math.abs(id) % palette.length]);
+      color.offsetHSL(0, 0, ((Math.abs(id) % 5) - 2) * 0.012);
+      const position = extrusion.attributes.position;
+      const colors = new Float32Array(position.count * 3);
+      for (let i = 0; i < position.count; i++) {
+        colors[i * 3] = color.r;
+        colors[i * 3 + 1] = color.g;
+        colors[i * 3 + 2] = color.b;
+      }
+      extrusion.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geometries.push(extrusion);
+
+      const centerX = (bounds.min.x + bounds.max.x) * 0.5;
+      const centerZ = (bounds.min.z + bounds.max.z) * 0.5;
+      addStaticBuildingBox(physics, centerX, centerZ, width, depth, height);
+      loaded++;
+    }
+  }
+
+  if (!geometries.length) throw new Error("No usable Miami-Dade building footprints were returned");
+  const merged = mergeGeometries(geometries, false);
+  if (!merged) throw new Error("Building footprint geometry could not be batched");
+  merged.computeBoundingSphere();
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.78, metalness: 0.025
+  });
+  const buildings = new THREE.Mesh(merged, material);
+  buildings.castShadow = true;
+  buildings.receiveShadow = true;
+  buildings.name = "Miami-Dade surveyed building footprints";
+  scene.add(buildings);
+  geometries.forEach((geometry) => geometry.dispose());
+  return loaded;
+}
+
 function addEvidence(scene, specs) {
   return specs.map((spec, index) => {
     const group = new THREE.Group();
@@ -190,23 +311,33 @@ export async function createWorld(scene, physics, onStatus) {
   addRoadMark(scene, 0, 0.18, 210, 0.07, yellow);
   for (let i = 0; i < 8; i++) addRoadMark(scene, 86 + i * 1.1, -9.3, 0.72, 2.2, lineMat);
 
-  onStatus("Licensed Art Deco GLB architecture loading…");
-  const buildings = [
-    { x: -78, z: -28, name: "art-deco-apartment-building.glb", h: 24, w: 18, d: 12, yaw: 0 },
-    { x: -45, z: -31, name: "art-deco-house.glb", h: 15, w: 23, d: 17, yaw: Math.PI },
-    { x: -10, z: -30, name: "art-deco-apartment-building.glb", h: 28, w: 19, d: 13, yaw: 0 },
-    { x: 29, z: -32, name: "art-deco-house.glb", h: 16, w: 23, d: 17, yaw: Math.PI },
-    { x: 69, z: -34, name: "art-deco-skyscraper.glb", h: 62, w: 21, d: 17, yaw: 0 },
-    { x: -66, z: 31, name: "art-deco-house.glb", h: 16, w: 23, d: 17, yaw: Math.PI },
-    { x: -31, z: 30, name: "art-deco-apartment-building.glb", h: 26, w: 19, d: 14, yaw: 0 },
-    { x: 8, z: 31, name: "art-deco-house.glb", h: 15, w: 23, d: 17, yaw: Math.PI },
-    { x: 43, z: 32, name: "art-deco-apartment-building.glb", h: 30, w: 20, d: 13, yaw: 0 }
-  ];
-  const buildingResults = await Promise.allSettled(buildings.map((spec) =>
-    addBuilding(scene, physics, spec, spec.name, spec.h)
-  ));
-  const buildingsLoaded = buildingResults.filter((r) => r.status === "fulfilled").length;
-  buildingResults.forEach((r) => { if (r.status === "rejected") console.warn("[building asset]", r.reason); });
+  let buildingsLoaded = 0;
+  let buildingSource = "miami-dade-gis";
+  try {
+    buildingsLoaded = await addMiamiBuildingFootprints(scene, physics, onStatus);
+  } catch (error) {
+    buildingSource = "generic-glb-fallback";
+    console.warn("[Miami-Dade footprint data]", error);
+    onStatus("GIS feed unavailable; loading licensed Art Deco fallback models…");
+    const buildings = [
+      { x: -78, z: -28, name: "art-deco-apartment-building.glb", h: 24, w: 18, d: 12, yaw: 0 },
+      { x: -45, z: -31, name: "art-deco-house.glb", h: 15, w: 23, d: 17, yaw: Math.PI },
+      { x: -10, z: -30, name: "art-deco-apartment-building.glb", h: 28, w: 19, d: 13, yaw: 0 },
+      { x: 29, z: -32, name: "art-deco-house.glb", h: 16, w: 23, d: 17, yaw: Math.PI },
+      { x: 69, z: -34, name: "art-deco-skyscraper.glb", h: 62, w: 21, d: 17, yaw: 0 },
+      { x: -66, z: 31, name: "art-deco-house.glb", h: 16, w: 23, d: 17, yaw: Math.PI },
+      { x: -31, z: 30, name: "art-deco-apartment-building.glb", h: 26, w: 19, d: 14, yaw: 0 },
+      { x: 8, z: 31, name: "art-deco-house.glb", h: 15, w: 23, d: 17, yaw: Math.PI },
+      { x: 43, z: 32, name: "art-deco-apartment-building.glb", h: 30, w: 20, d: 13, yaw: 0 }
+    ];
+    const buildingResults = await Promise.allSettled(buildings.map((spec) =>
+      addBuilding(scene, physics, spec, spec.name, spec.h)
+    ));
+    buildingsLoaded = buildingResults.filter((result) => result.status === "fulfilled").length;
+    buildingResults.forEach((result) => {
+      if (result.status === "rejected") console.warn("[building asset]", result.reason);
+    });
+  }
 
   onStatus("Instanced palm canopy and street furniture…");
   const palmPositions = [];
@@ -220,9 +351,13 @@ export async function createWorld(scene, physics, onStatus) {
   const lamps = [];
   addStreetFurniture(scene, lamps);
 
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(120, 90),
+  const beach = new THREE.Mesh(new THREE.PlaneGeometry(58, 132),
+    new THREE.MeshStandardMaterial({ color: 0xc8b993, roughness: 0.98 }));
+  beach.rotation.x = -Math.PI / 2; beach.position.set(63, -0.11, 0);
+  beach.receiveShadow = true; scene.add(beach);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(130, 150),
     new THREE.MeshPhysicalMaterial({ color: 0x163c4a, roughness: 0.24, metalness: 0.08, clearcoat: 0.62, clearcoatRoughness: 0.12 }));
-  sea.rotation.x = -Math.PI / 2; sea.position.set(0, -0.14, -78); scene.add(sea);
+  sea.rotation.x = -Math.PI / 2; sea.position.set(155, -0.14, 0); scene.add(sea);
 
   onStatus("Vehicle and evidence objects…");
   let vehicle = null, vehicleMesh = null;
@@ -250,7 +385,7 @@ export async function createWorld(scene, physics, onStatus) {
     { x: 83, z: 6.8, title: "The Room Key", description: "Anahtar kartın arkasında el yazısıyla 904 yazıyor." }
   ]);
   return {
-    playerSpawn: { x: -14, z: 7.5 }, vehicle, traffic, interactables, lamps, buildingsLoaded,
+    playerSpawn: { x: -14, z: 7.5 }, vehicle, traffic, interactables, lamps, buildingsLoaded, buildingSource,
     palmsLoaded: palmInstances.length > 0,
     update(dt, elapsed) {
       for (const car of traffic) {

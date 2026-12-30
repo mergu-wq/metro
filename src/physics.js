@@ -1,11 +1,14 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 
 let physicsWorld;
+const FIXED_STEP = 1 / 60;
+let physicsAccumulator = 0;
 
 export async function createPhysics() {
   await RAPIER.init();
   physicsWorld = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  physicsWorld.timestep = 1 / 60;
+  physicsWorld.timestep = FIXED_STEP;
+  physicsAccumulator = 0;
   physicsWorld.numSolverIterations = 6;
   return physicsWorld;
 }
@@ -80,14 +83,25 @@ export function teleportBody(body, x, y, z) {
 }
 
 export function stepPhysics(world, dt) {
-  world.timestep = Math.min(1 / 30, Math.max(1 / 120, dt));
-  world.step();
+  physicsAccumulator = Math.min(physicsAccumulator + Math.min(dt, 0.1), FIXED_STEP * 5);
+  let steps = 0;
+  while (physicsAccumulator >= FIXED_STEP && steps < 5) {
+    world.timestep = FIXED_STEP;
+    world.step();
+    physicsAccumulator -= FIXED_STEP;
+    steps++;
+  }
+  return steps;
 }
 
-export function isPlayerGrounded(body) {
-  const p = body.translation();
-  const v = body.linvel();
-  return p.y <= 1.08 && v.y <= 0.8;
+export function isPlayerGrounded(world, player) {
+  if (!world || !player?.body || !player?.collider) return false;
+  const p = player.body.translation();
+  const velocity = player.body.linvel();
+  if (velocity.y > 1.35) return false;
+  const ray = new RAPIER.Ray({ x: p.x, y: p.y - 0.76, z: p.z }, { x: 0, y: -1, z: 0 });
+  const hit = world.castRay(ray, 0.55, true, undefined, undefined, player.collider, player.body);
+  return hit !== null && hit.toi <= 0.34 && velocity.y <= 1.35;
 }
 
 export function rapier() {

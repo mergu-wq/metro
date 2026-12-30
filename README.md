@@ -5,12 +5,14 @@ A first-person crime-thriller game prototype, set in an original South Beach-ins
 ## Current vertical slice
 
 - First-person WASD movement, mouse look, sprint, crouch, jump and pointer-lock handling.
-- Rapier 3D dynamic capsule player body, static building collision volumes and a drivable rigid-body car.
+- Rapier 3D dynamic capsule player body, ray-cast ground probing, fixed 60 Hz physics stepping, static building collision volumes and a drivable rigid-body car.
 - A small hand-authored street block with asphalt, sidewalks, curb geometry, road markings, lamp posts, tropical palms and an ocean edge.
 - GLB Art Deco building shells, palm-tree instancing and a GLB vehicle. The game does not create fake cube buildings when a model is missing.
 - ambientCG PBR asphalt/concrete map download and unpack step.
 - SSAO, restrained emissive bloom, one directional key light, controlled local street lights, fog, rain particles, day/night switch and a planar puddle reflection.
 - Three original evidence interactions and localStorage progress persistence.
+- Low-volume generated footstep effects, movement bob and input clearing when the browser window loses focus.
+- Local source/manifest validation through `npm test`.
 - A lightweight moving-car route prototype and a simple first-person driving mode.
 
 ## Run locally
@@ -19,6 +21,7 @@ Requires Node.js 20 or newer. The build step fetches the free asset files into t
 
 \`\`\`bash
 npm run build
+npm test
 python -m http.server 8000
 \`\`\`
 
@@ -47,7 +50,7 @@ See CREDITS_AND_LICENSES.md and asset_manifest.json.
 
 This is an initial playable foundation, not a completed photorealistic open-world game.
 
-- The current block is South Beach-inspired but is not yet aligned to surveyed Miami street/building coordinates. There is no complete Miami city map or region streaming.
+- The South Beach building footprints are geographically aligned to the county GIS source. Road centerlines, lane layout, sidewalks, street props and mission placement remain simplified; there is no complete Miami city map or region streaming.
 - The Art Deco models are generic CC0 models, not scans or exact reproductions of named Miami hotels. The building models currently use simplified invisible box collision proxies.
 - The player uses a dynamic capsule with basic movement. There is no full animation rig, stair solver, advanced foot IK, or finished crouch collider resizing yet.
 - The vehicle is a rigid-body prototype with a simplified drive model, not a tire/suspension simulation.
@@ -55,4 +58,11 @@ This is an initial playable foundation, not a completed photorealistic open-worl
 - SSAO, bloom, weather and planar reflection are wired into the render pipeline, but high-end volumetric lighting, full-screen weather response, high-density photogrammetry and production-grade LOD/occlusion streaming are not implemented.
 - No browser end-to-end acceptance test has yet certified every control on every device.
 
-Do not describe this repository state as complete. The next milestone should replace generic block placement with licensed, geographically grounded Miami environment data and add rigged, animated NPCs, robust mesh collision, vehicle handling and chunk streaming.
+Do not describe this repository state as complete. The next milestone should extend the GIS-grounded South Beach block with surveyed street centerlines, facade-quality architecture, rigged animated NPCs, robust mesh collision, vehicle handling and district chunk streaming.
+
+
+## South Beach GIS block
+
+The build optionally fetches a small, geographically bounded GeoJSON extract from the Miami-Dade BuildingFootprint2D FeatureServer. The origin is 10th Street & Ocean Drive in Miami Beach. Buildings are generated from the county's actual polygon footprints and height attribute, then batched into a single render mesh; approximate AABB colliders are added to the physics world. This is footprint-based massing rather than photogrammetry or LOD2 facade geometry.
+
+If the public ArcGIS service is unavailable during a build, the project keeps the existing CC0 Art Deco GLB fallback models. The runtime status label distinguishes the county-GIS path from the fallback. The data source, attribution and current height-unit assumption are documented in CREDITS_AND_LICENSES.md.
