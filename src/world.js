@@ -6,7 +6,7 @@ import { MIAMI_MAP_ORIGIN, longitudeLatitudeToLocalGround, webMercatorToLocalGro
 import { buildStreetRibbon, cleanStreetPath, offsetStreetPath } from "./street-network.js";
 import {
   stableArchitectureSeed, classifyBuildingArchitecture,
-  resolveBuildingHeightMeters, createFacadeBayLayout
+  resolveBuildingHeightMeters, createFacadeBayLayout, createFacadeDesignProfile
 } from "./architecture.js";
 
 const loader = new GLTFLoader();
@@ -495,10 +495,11 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
   const width = maxU - minU, height = maxV - minV;
   if (width < 4.2 || height < 3.2) return;
   const style = detailContext?.style || "streamline";
+  const design = detailContext?.design || null;
   const layout = createFacadeBayLayout({
     minU, maxU, minV, maxV,
     floors: THREE.MathUtils.clamp(Math.round(height / 3.2), 1, 34),
-    style, seed: detailContext?.seed || 0
+    style, seed: detailContext?.seed || 0, design
   });
   if (!layout.windows.length) return;
 
@@ -548,25 +549,30 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
         window.frameLeft - 0.1, window.frameRight + 0.1,
         window.frameTop + 0.07, window.frameTop + 0.2,
         planeOrigin, basisU, basisV, normal,
-        detailContext.awningPositions, detailContext.awningUvs, 0.36
+        detailContext.awningPositions, detailContext.awningUvs,
+        window.eyebrowDepth || design?.eyebrowDepth || 0.36
       );
     }
     if (window.balcony && detailContext?.balconyPositions) {
       const left = window.left - 0.24, right = window.right + 0.24;
       const floor = window.bottom - 0.3;
       pushLod2FacadePrism(left, right, floor, floor + 0.14, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs, 0.86);
+        detailContext.balconyPositions, detailContext.balconyUvs,
+        window.balconyDepth || design?.balconyDepth || 0.86);
       // Two horizontal rails plus regularly spaced vertical pickets form a continuous deck railing.
       pushLod2FacadePrism(left, right, floor + 0.92, floor + 1.02, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs, 0.82);
+        detailContext.balconyPositions, detailContext.balconyUvs,
+        window.balconyDepth || design?.balconyDepth || 0.82);
       pushLod2FacadePrism(left, right, floor + 0.22, floor + 0.28, planeOrigin, basisU, basisV, normal,
-        detailContext.balconyPositions, detailContext.balconyUvs, 0.8);
+        detailContext.balconyPositions, detailContext.balconyUvs,
+        window.balconyDepth || design?.balconyDepth || 0.8);
       const postCount = Math.max(2, Math.floor((right - left) / 0.42));
       for (let post = 0; post <= postCount; post++) {
         const center = left + (right - left) * (post / postCount);
         pushLod2FacadePrism(center - 0.026, center + 0.026, floor + 0.24, floor + 0.97,
           planeOrigin, basisU, basisV, normal,
-          detailContext.balconyPositions, detailContext.balconyUvs, 0.76);
+          detailContext.balconyPositions, detailContext.balconyUvs,
+          window.balconyDepth || design?.balconyDepth || 0.76);
       }
     }
 
@@ -590,6 +596,55 @@ function appendLod2FacadeWindows(outer2D, planeOrigin, basisU, basisV, normal,
           planeOrigin, basisU, basisV, normal, detailContext.awningPositions, detailContext.awningUvs, 0.1);
         pushLod2FacadePrism(doorLeft, doorRight, doorTop - 0.09, doorTop + 0.015,
           planeOrigin, basisU, basisV, normal, detailContext.awningPositions, detailContext.awningUvs, 0.12);
+      }
+    }
+  }
+
+  // Property-specific piers, sunshade shelves and stepped crowns stay inside the mapped wall.
+  if (design && detailContext?.architecturalPositions) {
+    for (let pier = 0; pier < design.pilasterCount; pier++) {
+      const center = minU + ((pier + 1) / (design.pilasterCount + 1)) * width;
+      const half = design.pilasterWidth * 0.5;
+      const corners = [
+        new THREE.Vector2(center - half, minV + 0.12),
+        new THREE.Vector2(center + half, minV + 0.12),
+        new THREE.Vector2(center + half, maxV - 0.12),
+        new THREE.Vector2(center - half, maxV - 0.12)
+      ];
+      if (corners.every((point) => pointInRing2D(point.x, point.y, outer2D))) {
+        pushLod2FacadePrism(center - half, center + half, minV + 0.12, maxV - 0.12,
+          planeOrigin, basisU, basisV, normal,
+          detailContext.architecturalPositions, detailContext.architecturalUvs,
+          design.pilasterDepth);
+      }
+    }
+    for (let tier = 0; tier < design.corniceTiers; tier++) {
+      const top = maxV - 0.18 - tier * 0.19;
+      const bottom = top - 0.085;
+      const corners = [
+        new THREE.Vector2(minU + 0.08, bottom), new THREE.Vector2(maxU - 0.08, bottom),
+        new THREE.Vector2(maxU - 0.08, top), new THREE.Vector2(minU + 0.08, top)
+      ];
+      if (corners.every((point) => pointInRing2D(point.x, point.y, outer2D))) {
+        pushLod2FacadePrism(minU + 0.08, maxU - 0.08, bottom, top,
+          planeOrigin, basisU, basisV, normal,
+          detailContext.architecturalPositions, detailContext.architecturalUvs,
+          design.corniceDepth + tier * 0.035);
+      }
+    }
+    if (design.podiumHeight > 0 && design.reliefBands) {
+      const bandV = minV + design.podiumHeight;
+      const corners = [
+        new THREE.Vector2(minU + 0.08, bandV - 0.075),
+        new THREE.Vector2(maxU - 0.08, bandV - 0.075),
+        new THREE.Vector2(maxU - 0.08, bandV + 0.075),
+        new THREE.Vector2(minU + 0.08, bandV + 0.075)
+      ];
+      if (corners.every((point) => pointInRing2D(point.x, point.y, outer2D))) {
+        pushLod2FacadePrism(minU + 0.08, maxU - 0.08, bandV - 0.075, bandV + 0.075,
+          planeOrigin, basisU, basisV, normal,
+          detailContext.architecturalPositions, detailContext.architecturalUvs,
+          design.eyebrowDepth * 0.9);
       }
     }
   }
@@ -724,13 +779,29 @@ function addRooftopEquipment(scene, placements) {
 }
 
 function addBatchedArchitectureMesh(scene, positions, uvs, name, material) {
-  if (!positions.length) return;
+  if (!positions.length) return null;
   const geometry = createLod2Geometry(positions, uvs);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = name;
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   scene.add(mesh);
+  return mesh;
+}
+
+function appendNumeric(target, source) {
+  for (let index = 0; index < source.length; index++) target.push(source[index]);
+}
+
+function updateFacadeDetailLods(chunks, viewerPosition, force = false) {
+  if (!viewerPosition) return;
+  for (const chunk of chunks) {
+    const distance = Math.hypot(viewerPosition.x - chunk.centerX, viewerPosition.z - chunk.centerZ);
+    const baseVisible = distance < 315;
+    const fineVisible = distance < 172;
+    if (force || chunk.base.visible !== baseVisible) chunk.base.visible = baseVisible;
+    if (force || chunk.fine.visible !== fineVisible) chunk.fine.visible = fineVisible;
+  }
 }
 
 async function addMiamiLod2Buildings(scene, physics, onStatus, urbanContext = {}) {
