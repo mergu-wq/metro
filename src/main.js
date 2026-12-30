@@ -72,10 +72,10 @@ function adaptRenderScale(fps) {
   }
 }
 
-let physics, player, world;
+let physics, player, world, wetPuddle;
 let playing = false, pointerLocked = false, inVehicle = false, journalOpen = false;
 let yaw = 0.12, pitch = -0.04, crouching = false, running = false;
-let rainEnabled = false, isDay = false, elapsed = 0, lastFrame = performance.now();
+let rainEnabled = false, isDay = false, cinematicEnabled = true, elapsed = 0, lastFrame = performance.now();
 let frameSamples = 0, fpsLast = performance.now(), lastInteractScan = 0, toastTimer = 0;
 let vehicleYaw = Math.PI, vehicleSpeed = 0;
 let audioContext = null, footstepBuffer = null, stepDistance = 0;
@@ -348,13 +348,15 @@ function setRain(enabled) {
   $("weather-label").textContent = enabled ? "TROPICAL RAIN" : "CLEAR";
   $("weather-btn").textContent = enabled ? "CLEAR WEATHER" : "RAIN";
   scene.fog.density = isDay ? (enabled ? 0.0028 : 0.0015) : enabled ? 0.0038 : 0.0026;
-  pipeline.setBloom(enabled ? 0.25 : 0.22);
   world?.setWetness?.(enabled);
+  world?.setEnvironment?.(isDay, enabled);
+  wetPuddle?.setWetness?.(enabled);
   showToast(enabled ? "TROPICAL SHOWER MOVING IN" : "RAIN FRONT HAS PASSED");
 }
 function setDay(enabled) {
   isDay = enabled;
-  setNightEnvironment(scene, sun, fill, world.lamps, enabled);
+  setNightEnvironment(scene, sun, fill, world?.lamps || [], enabled);
+  world?.setEnvironment?.(enabled, rainEnabled);
   $("clock").textContent = enabled ? "14:20" : "22:48";
   if (rainEnabled) scene.fog.density = enabled ? 0.0028 : 0.0038;
 }
@@ -401,6 +403,13 @@ $("start-btn").addEventListener("click", () => {
 });
 $("weather-btn").addEventListener("click", () => setRain(!rainEnabled));
 $("time-btn").addEventListener("click", () => setDay(!isDay));
+$("cinema-btn").addEventListener("click", () => {
+  cinematicEnabled = !cinematicEnabled;
+  pipeline.setCinematic(cinematicEnabled);
+  $("cinema-btn").setAttribute("aria-pressed", String(cinematicEnabled));
+  $("cinema-btn").textContent = cinematicEnabled ? "CINEMA ON" : "CINEMA OFF";
+  showToast(cinematicEnabled ? "CINEMATIC GRADE ENABLED" : "CINEMATIC GRADE DISABLED");
+});
 $("journal-btn").addEventListener("click", () => setJournalOpen(!journalOpen));
 $("journal-close").addEventListener("click", () => setJournalOpen(false));
 canvas.addEventListener("click", () => { if (playing && !pointerLocked && !inVehicle) canvas.requestPointerLock?.(); });
@@ -413,7 +422,9 @@ async function initialize() {
     player = createPlayerBody(physics, -14, 7.5);
     setLoading("Three.js district, licensed models and street props…");
     world = await createWorld(scene, physics, setLoading);
-    createWetPuddle(scene);
+    wetPuddle = createWetPuddle(scene);
+    wetPuddle.setWetness(rainEnabled);
+    world.setEnvironment(isDay, rainEnabled);
     setNightEnvironment(scene, sun, fill, world.lamps, false);
     world.interactables.forEach((item) => {
       if (collected[item.index]) { item.collected = true; item.group.visible = false; }
@@ -456,6 +467,7 @@ function loop(now) {
     world.update(dt, elapsed, currentMission, camera.position);
     rain.update(dt, new THREE.Vector3(0, 1.7, 0));
   }
+  pipeline.update(elapsed, { isDay, rain: rainEnabled, camera, sun });
   pipeline.composer.render();
   frameSamples++;
   if (now - fpsLast >= 600) {
