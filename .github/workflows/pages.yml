@@ -40,6 +40,8 @@ jobs:
         run: node scripts/validate-miami-lod2.mjs
       - name: Validate expanded Miami street network
         run: node scripts/validate-miami-streets.mjs
+      - name: Validate 2022 orthoimagery pavement edges
+        run: node scripts/validate-miami-pavement-edges.mjs
       - name: Validate Miami Beach parcel, historic and OSM context
         run: node scripts/validate-miami-urban.mjs
       - name: Audit spatial matches to county LOD2 buildings
